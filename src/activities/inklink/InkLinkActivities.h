@@ -20,7 +20,7 @@ class InkLinkHubActivity final : public UiListActivity {
   void onEnter() override;
 
  private:
-  static constexpr int ROW_COUNT = 8;
+  static constexpr int ROW_COUNT = 9;
   freeink::ui::ListItem rows[ROW_COUNT]{};
 
   int listCount() const override { return ROW_COUNT; }

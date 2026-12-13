@@ -13,6 +13,7 @@
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
+#include "activities/games/GamesMenuActivity.h"
 #include "activities/network/CrossPointWebServerActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
@@ -63,7 +64,7 @@ void InkLinkHubActivity::onEnter() {
   UiListActivity::onEnter();
   const char* labels[ROW_COUNT] = {tr(STR_INKLINK_PHONE_SYNC), tr(STR_INKLINK_STATS), tr(STR_INKLINK_SHELVES),
                                    tr(STR_INKLINK_HIGHLIGHTS), tr(STR_BROWSE_FILES),  tr(STR_FILE_TRANSFER),
-                                   tr(STR_SETTINGS_TITLE),     tr(STR_RESET_PAIRING)};
+                                   tr(STR_GAMES),              tr(STR_SETTINGS_TITLE),  tr(STR_RESET_PAIRING)};
   for (int i = 0; i < ROW_COUNT; i++) {
     rows[i] = fui::ListItem{};
     rows[i].label = labels[i];
@@ -106,9 +107,12 @@ void InkLinkHubActivity::activateIndex(const int index) {
       activityManager.goToFileTransfer();
       break;
     case 6:
-      activityManager.goToSettings();
+      activityManager.pushActivity(makeUniqueNoThrow<GamesMenuActivity>(renderer, mappedInput));
       break;
     case 7:
+      activityManager.goToSettings();
+      break;
+    case 8:
       confirmResetPairing();
       break;
     default:
