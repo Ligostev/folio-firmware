@@ -10,7 +10,7 @@ class GamesMenuActivity final : public UiListActivity {
   void onEnter() override;
 
  private:
-  static constexpr int ROW_COUNT = 5;
+  static constexpr int ROW_COUNT = 6;
   freeink::ui::ListItem rows[ROW_COUNT]{};
 
   int listCount() const override { return ROW_COUNT; }

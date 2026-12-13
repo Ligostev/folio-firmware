@@ -10,6 +10,7 @@
 #include "MinesweeperActivity.h"
 #include "SudokuActivity.h"
 #include "TwentyFortyEightActivity.h"
+#include "VirtualPetActivity.h"
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 
@@ -20,7 +21,7 @@ GamesMenuActivity::GamesMenuActivity(GfxRenderer& renderer, MappedInputManager& 
 
 void GamesMenuActivity::onEnter() {
   UiListActivity::onEnter();
-  const char* labels[ROW_COUNT] = {tr(STR_2048), tr(STR_MINESWEEPER), tr(STR_SUDOKU), tr(STR_CARO), tr(STR_CHESS)};
+  const char* labels[ROW_COUNT] = {tr(STR_VIRTUAL_PET), tr(STR_2048), tr(STR_MINESWEEPER), tr(STR_SUDOKU), tr(STR_CARO), tr(STR_CHESS)};
   for (int i = 0; i < ROW_COUNT; i++) {
     rows[i] = fui::ListItem{};
     rows[i].label = labels[i];
@@ -52,18 +53,21 @@ void GamesMenuActivity::activateIndex(const int index) {
   app.clearTapFlash();
   switch (index) {
     case 0:
-      activityManager.pushActivity(makeUniqueNoThrow<TwentyFortyEightActivity>(renderer, mappedInput));
+      activityManager.pushActivity(makeUniqueNoThrow<VirtualPetActivity>(renderer, mappedInput));
       break;
     case 1:
-      activityManager.pushActivity(makeUniqueNoThrow<MinesweeperActivity>(renderer, mappedInput));
+      activityManager.pushActivity(makeUniqueNoThrow<TwentyFortyEightActivity>(renderer, mappedInput));
       break;
     case 2:
-      activityManager.pushActivity(makeUniqueNoThrow<SudokuActivity>(renderer, mappedInput));
+      activityManager.pushActivity(makeUniqueNoThrow<MinesweeperActivity>(renderer, mappedInput));
       break;
     case 3:
-      activityManager.pushActivity(makeUniqueNoThrow<CaroActivity>(renderer, mappedInput));
+      activityManager.pushActivity(makeUniqueNoThrow<SudokuActivity>(renderer, mappedInput));
       break;
     case 4:
+      activityManager.pushActivity(makeUniqueNoThrow<CaroActivity>(renderer, mappedInput));
+      break;
+    case 5:
       activityManager.pushActivity(makeUniqueNoThrow<ChessActivity>(renderer, mappedInput));
       break;
     default:
