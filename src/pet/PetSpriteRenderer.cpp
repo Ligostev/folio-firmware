@@ -2,7 +2,7 @@
 
 #include <HalStorage.h>
 
-#include "PetSpriteData.h"
+#include "PetArt32.h"
 #include "fontIds.h"
 
 // Static buffer shared across all sprite loads (saves heap, one-at-a-time use)
@@ -57,20 +57,35 @@ size_t PetSpriteRenderer::loadSprite(const char* path, size_t expectedBytes) {
   return read;
 }
 
-// ---- Fallback renderer (pixel-art from PetSpriteData.h) -----------------
+// ---- Fallback renderer (32x32 pixel art from PetArt32.h) -----------------
 
 void PetSpriteRenderer::drawFallback(GfxRenderer& renderer, int x, int y, int scale,
                                      PetStage stage, uint8_t variant, uint8_t petType,
                                      uint8_t animFrame) {
-  // 24x24 grid; each logical pixel = (2*scale) physical pixels
-  const int cell = 2 * scale;
-  const uint32_t* rows = getSpriteRows(stage, variant, petType, animFrame);
-  for (int row = 0; row < 24; row++) {
-    uint32_t mask = rows[row];
-    for (int col = 0; col < 24; col++) {
-      if (mask & (1u << (23 - col))) {
-        renderer.fillRect(x + col * cell, y + row * cell, cell, cell);
+  const int cell = cellSize(scale);
+  if (animFrame > 2) animFrame = 0;
+  if (petType > 4) petType = 0;
+  const uint32_t* rows = petart::kDead;
+  const int st = static_cast<int>(stage);
+  if (stage != PetStage::DEAD && st <= 4) {
+    rows = petart::kBase[petType][st][animFrame];
+    // Reading-based look from Youngster on: 0 = scholar (book), 2 = wild.
+    if (st >= 2 && variant == 0) rows = petart::kScholar[petType][st - 2][animFrame];
+    if (st >= 2 && variant == 2) rows = petart::kWild[petType][st - 2][animFrame];
+  }
+  for (int row = 0; row < petart::GRID; row++) {
+    const uint32_t mask = rows[row];
+    if (!mask) continue;
+    // Draw horizontal runs as one rect each (fewer fillRect calls).
+    int col = 0;
+    while (col < petart::GRID) {
+      if (!(mask & (1u << (31 - col)))) {
+        col++;
+        continue;
       }
+      const int start = col;
+      while (col < petart::GRID && (mask & (1u << (31 - col)))) col++;
+      renderer.fillRect(x + start * cell, y + row * cell, (col - start) * cell, cell);
     }
   }
 }

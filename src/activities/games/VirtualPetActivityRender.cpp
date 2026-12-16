@@ -221,13 +221,13 @@ void VirtualPetActivity::renderTypeSelect() const {
 
   // Layout: left = sprite preview, right = type list
   constexpr int PREVIEW_SCALE = 3;
-  const int previewSize = PetSpriteRenderer::displaySize(PREVIEW_SCALE);  // 144px
+  const int previewSize = PetSpriteRenderer::displaySize(PREVIEW_SCALE);  // 160px
   const int previewX = metrics.contentSidePadding;
   const int previewY = listTop + 8;
 
   // Draw preview sprite of selected type at COMPANION stage (most recognizable)
   PetSpriteRenderer::drawPet(renderer, previewX, previewY, PetStage::COMPANION, PetMood::HAPPY,
-                              PREVIEW_SCALE, 0, static_cast<uint8_t>(typeSelectIndex));
+                              PREVIEW_SCALE, /*variant=*/1, static_cast<uint8_t>(typeSelectIndex));
 
   // Draw selected type name below preview
   const char* selectedName = PetEvolution::typeName(typeSelectIndex);

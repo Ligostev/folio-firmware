@@ -27,9 +27,12 @@ class PetSpriteRenderer {
                       int scale = 1, uint8_t variant = 0, uint8_t petType = 0,
                       uint8_t animFrame = 0);
   // Built-in grid is 24x24 logical pixels; each pixel renders as (2*scale) physical pixels.
-  // At scale=3: 24*2*3 = 144px (same as old 12*4*3).
-  static constexpr int BUILTIN_GRID = 24;
-  static constexpr int displaySize(int scale = 1) { return BUILTIN_GRID * 2 * scale; }
+  // At scale=3: 32*5 = 160px.
+  static constexpr int BUILTIN_GRID = 32;
+  // Built-in art is 32x32; each logical pixel is (scale + 2) physical pixels
+  // (scale 3 -> 160 px, scale 1 -> 96 px).
+  static constexpr int cellSize(int scale) { return scale + 2; }
+  static constexpr int displaySize(int scale = 1) { return BUILTIN_GRID * cellSize(scale); }
 
   // Draw 24x24 mini sprite at (x,y). Falls back to pixel-art if file missing.
   static void drawMini(GfxRenderer& renderer, int x, int y, PetStage stage, PetMood mood,
