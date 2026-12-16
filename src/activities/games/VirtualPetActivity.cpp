@@ -1,6 +1,8 @@
 #include "VirtualPetActivity.h"
 
 #include <Arduino.h>
+#include <GfxRenderer.h>
+#include <HalDisplay.h>
 #include <I18n.h>
 
 #include <cstring>
@@ -54,6 +56,8 @@ bool VirtualPetActivity::handleTouch() {
       const int i = (ty - typeListTop) / typeRowH;
       if (i >= 0 && i < static_cast<int>(PetTypeNames::COUNT)) {
         typeSelectIndex = i;
+        // Big sprite swap: half refresh so the previous pet doesn't ghost.
+        renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
         requestUpdate();
       }
     }
@@ -88,10 +92,12 @@ void VirtualPetActivity::loop() {
     }
     buttonNavigator.onPrevious([this] {
       typeSelectIndex = (typeSelectIndex > 0) ? typeSelectIndex - 1 : PetTypeNames::COUNT - 1;
+      renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
       requestUpdate();
     });
     buttonNavigator.onNext([this] {
       typeSelectIndex = (typeSelectIndex + 1) % PetTypeNames::COUNT;
+      renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
       requestUpdate();
     });
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
