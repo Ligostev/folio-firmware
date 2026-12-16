@@ -21,7 +21,9 @@ class VirtualPetActivity final : public Activity {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool skipLoopDelay() override { return animActive() || wobbleStep != 0; }
+  // Never spin the loop without its delay: waiting for an e-ink frame in a
+  // tight loop starved the render task (froze after a few quick pats).
+  bool skipLoopDelay() override { return false; }
 
  private:
   enum class ScreenMode { NORMAL, TYPE_SELECT, MORE, HALL };

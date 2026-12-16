@@ -189,7 +189,8 @@ void VirtualPetActivity::executeSelectedAction() {
     case PetAction::PET_PET:
       PET_MANAGER.pet();
       triggerActionIcon(PetAnimIcon::HEART);
-      if (PET_MANAGER.getState().stage == PetStage::EGG) startWobble();
+      // Don't restart a rock that is already running (rapid pats).
+      if (PET_MANAGER.getState().stage == PetStage::EGG && wobbleStep == 0) startWobble();
       break;
     case PetAction::RENAME:        startRenameFlow();           return;
     case PetAction::CHANGE_TYPE:   startTypeSelectForChange();  return;
@@ -214,7 +215,9 @@ void VirtualPetActivity::updateAnimation() {
     if (wobbleStep != 0) {
       // Next tilt only once the current one was really drawn: e-ink refresh is
       // slower than the timer, and skipped frames made it lean one way only.
-      if (wobbleFrameShown && now - wobbleStepMs >= WOBBLE_STEP_MS) {
+      // Safety: if a frame never got drawn, move on instead of waiting forever.
+      const bool stale = now - wobbleStepMs >= 2000;
+      if ((wobbleFrameShown || stale) && now - wobbleStepMs >= WOBBLE_STEP_MS) {
         wobbleFrameShown = false;
         wobbleStepMs = now;
         if (++wobbleStep > WOBBLE_STEPS) {
