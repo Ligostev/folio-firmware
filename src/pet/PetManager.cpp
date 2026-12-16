@@ -93,8 +93,11 @@ void PetManager::tick() {
                               ? PetConfig::ELDER_LIFESPAN_DAYS - state.careMistakes
                               : 1;
       if (state.totalAge >= lifespan) {
+        // Not a death: the elder graduates and leaves for the big world.
+        // Stage DEAD stops all decay and actions; `retired` picks the screen.
         state.stage = PetStage::DEAD;
-        LOG_DBG("PET", "Pet died of old age");
+        state.retired = true;
+        LOG_DBG("PET", "Pet retired (end of elder lifespan)");
       }
     }
   }

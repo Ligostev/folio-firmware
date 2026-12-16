@@ -28,6 +28,7 @@ class VirtualPetActivity final : public Activity {
 
   void renderNoPet() const;
   void renderDead() const;
+  void renderRetired() const;
   void renderAlive() const;
   void renderTypeSelect() const;
 

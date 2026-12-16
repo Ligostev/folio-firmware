@@ -53,7 +53,53 @@ void VirtualPetActivity::renderNoPet() const {
   }
 }
 
+void VirtualPetActivity::renderRetired() const {
+  const auto& state = PET_MANAGER.getState();
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageWidth = renderer.getScreenWidth();
+  const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing + 20;
+
+  // The grown-up pet with a little suitcase, ready to go.
+  constexpr int PET_SCALE = 3;
+  const int petSize = PetSpriteRenderer::displaySize(PET_SCALE);
+  const int spriteX = (pageWidth - petSize) / 2 - 24;
+  PetSpriteRenderer::drawPet(renderer, spriteX, contentTop, PetStage::COMPANION, PetMood::HAPPY, PET_SCALE,
+                              state.evolutionVariant, state.petType, 0);
+  const int sx = spriteX + petSize + 6, sy = contentTop + petSize - 46;
+  renderer.drawRoundedRect(sx + 14, sy, 20, 12, 2, 4, true);   // handle
+  renderer.fillRoundedRect(sx, sy + 10, 48, 36, 6, Color::Black);
+  renderer.fillRect(sx + 4, sy + 24, 40, 3, false);            // strap
+
+  int y = contentTop + petSize + 28;
+  const int lh = renderer.getLineHeight(UI_12_FONT_ID);
+  char line[96];
+  const char* name = state.petName[0] ? state.petName : tr(STR_VIRTUAL_PET);
+  snprintf(line, sizeof(line), tr(STR_PET_RETIRED_TITLE_FMT), name);
+  renderer.drawCenteredText(UI_12_FONT_ID, y, line, true, EpdFontFamily::BOLD);
+  y += lh + 6;
+  renderer.drawCenteredText(UI_10_FONT_ID, y, tr(STR_PET_RETIRED_TEXT));
+  y += renderer.getLineHeight(UI_10_FONT_ID) + 24;
+
+  const char* look = state.evolutionVariant == 0   ? tr(STR_PET_STAGE_SCHOLAR)
+                     : state.evolutionVariant == 2 ? tr(STR_PET_STAGE_WILD_COMPANION)
+                                                   : tr(STR_PET_STAGE_COMPANION);
+  snprintf(line, sizeof(line), tr(STR_PET_RETIRED_STATS_FMT), (unsigned)state.totalAge, look,
+           (unsigned)state.booksFinished);
+  renderer.drawCenteredText(SMALL_FONT_ID, y, line);
+
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_PET_HATCH_NEW), "", "");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  if (mappedInput.hasTouch()) {
+    const char* bar[] = {tr(STR_PET_HATCH_NEW)};
+    gametouch::drawBar(renderer, bar, 1);
+  }
+}
+
 void VirtualPetActivity::renderDead() const {
+  if (PET_MANAGER.getState().retired) {
+    renderRetired();
+    return;
+  }
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageHeight = renderer.getScreenHeight();
   const int lh = renderer.getLineHeight(UI_10_FONT_ID);
