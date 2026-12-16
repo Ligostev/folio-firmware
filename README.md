@@ -4,8 +4,8 @@
 тамагочи из [CrossPet](https://github.com/trilwu/crosspet), переделанными под сенсорный экран.
 Всё остальное в прошивке — как в оригинальном Folio. Ветка с изменениями — `games`.
 
-**[⬇ Скачать прошивку](https://github.com/Ligostev/folio-firmware/raw/games/dist/folio-1.1.1-games-x4pro.bin)**
-(`dist/folio-1.1.1-games-x4pro.bin`, SHA-256 `ec8ae4e582f4c20c48bb89253f2744ff6a06f241d061e638165b15bdb6ef1378`)
+**[⬇ Скачать прошивку](https://github.com/Ligostev/folio-firmware/releases/latest)** — файл
+`folio-1.1.1-games-x4pro.bin` в разделе Assets последнего релиза.
 
 ## Что добавлено
 
