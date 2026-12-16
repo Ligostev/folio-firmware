@@ -6,6 +6,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "GameTouch.h"
+#include "pet/PetHall.h"
 #include "pet/PetReadingStatsShim.h"
 #include "pet/PetEvolution.h"
 #include "pet/PetManager.h"
@@ -24,6 +25,10 @@ void VirtualPetActivity::render(RenderLock&&) {
 
   if (screenMode == ScreenMode::TYPE_SELECT) {
     renderTypeSelect();
+  } else if (screenMode == ScreenMode::MORE) {
+    renderMore();
+  } else if (screenMode == ScreenMode::HALL) {
+    renderHall();
   } else if (!PET_MANAGER.exists()) {
     renderNoPet();
   } else if (!PET_MANAGER.isAlive()) {
@@ -48,8 +53,8 @@ void VirtualPetActivity::renderNoPet() const {
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_PET_HATCH_EGG), "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (mappedInput.hasTouch()) {
-    const char* bar[] = {tr(STR_PET_HATCH_EGG)};
-    gametouch::drawBar(renderer, bar, 1);
+    const char* bar[] = {tr(STR_PET_HATCH_EGG), tr(STR_PET_HALL)};
+    gametouch::drawBar(renderer, bar, 2);
   }
 }
 
@@ -90,8 +95,8 @@ void VirtualPetActivity::renderRetired() const {
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_PET_HATCH_NEW), "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (mappedInput.hasTouch()) {
-    const char* bar[] = {tr(STR_PET_HATCH_NEW)};
-    gametouch::drawBar(renderer, bar, 1);
+    const char* bar[] = {tr(STR_PET_HATCH_NEW), tr(STR_PET_HALL)};
+    gametouch::drawBar(renderer, bar, 2);
   }
 }
 
@@ -116,8 +121,8 @@ void VirtualPetActivity::renderDead() const {
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_PET_HATCH_NEW), "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (mappedInput.hasTouch()) {
-    const char* bar[] = {tr(STR_PET_HATCH_NEW)};
-    gametouch::drawBar(renderer, bar, 1);
+    const char* bar[] = {tr(STR_PET_HATCH_NEW), tr(STR_PET_HALL)};
+    gametouch::drawBar(renderer, bar, 2);
   }
 }
 
@@ -245,6 +250,20 @@ void VirtualPetActivity::renderAlive() const {
 }
 
 void VirtualPetActivity::renderActionGrid(const int top) const {
+  // 12th cell: "More" (hall of fame, no-aging switch).
+  {
+    const int i = PetActionMenu::count();
+    const int bw0 = gametouch::buttonWidth(renderer, GRID_COLS);
+    const int x = gametouch::BAR_SIDE + (i % GRID_COLS) * (bw0 + gametouch::BAR_GAP);
+    const int y = top + (i / GRID_COLS) * (GRID_BTN_H + GRID_GAP);
+    if (i < GRID_COLS * gridRows()) {
+      renderer.drawRoundedRect(x, y, bw0, GRID_BTN_H, 2, 8, true);
+      const char* label = tr(STR_PET_MORE);
+      const int tw0 = renderer.getTextWidth(SMALL_FONT_ID, label);
+      renderer.drawText(SMALL_FONT_ID, x + (bw0 - tw0) / 2, y + (GRID_BTN_H - renderer.getLineHeight(SMALL_FONT_ID)) / 2,
+                        label, true);
+    }
+  }
   touchGridTop = top;
   const auto& state = PET_MANAGER.getState();
   const int bw = gametouch::buttonWidth(renderer, GRID_COLS);
@@ -266,6 +285,46 @@ void VirtualPetActivity::renderActionGrid(const int top) const {
     const int tx = x + (bw - tw) / 2;
     renderer.drawText(SMALL_FONT_ID, tx < x + 3 ? x + 3 : tx, y + (GRID_BTN_H - lh) / 2, label, true);
 
+  }
+}
+
+void VirtualPetActivity::renderMore() const {
+  const auto& state = PET_MANAGER.getState();
+  renderer.drawCenteredText(UI_12_FONT_ID, gametouch::choicesTop(renderer, 2) - 60, tr(STR_PET_MORE));
+  const char* opts[] = {tr(STR_PET_HALL), state.noAging ? tr(STR_PET_NO_AGING_ON) : tr(STR_PET_NO_AGING_OFF)};
+  gametouch::drawChoices(renderer, opts, 2, state.noAging ? 1 : -1);
+  // One line explaining the switch.
+  const int y = gametouch::choicesTop(renderer, 2) + 2 * gametouch::CHOICE_H + gametouch::CHOICE_GAP + 24;
+  renderer.drawCenteredText(SMALL_FONT_ID, y, tr(STR_PET_NO_AGING_HINT));
+}
+
+void VirtualPetActivity::renderHall() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing + 8;
+  renderer.drawCenteredText(UI_12_FONT_ID, y, tr(STR_PET_HALL), true, EpdFontFamily::BOLD);
+  y += renderer.getLineHeight(UI_12_FONT_ID) + 16;
+
+  PetHall::Entry entries[PetHall::MAX_ENTRIES];
+  const int n = PetHall::load(entries, PetHall::MAX_ENTRIES);
+  if (n == 0) {
+    renderer.drawCenteredText(UI_10_FONT_ID, y + 40, tr(STR_PET_HALL_EMPTY));
+    return;
+  }
+  const int x = metrics.contentSidePadding + 8;
+  const int lh = renderer.getLineHeight(UI_10_FONT_ID);
+  const int sh = renderer.getLineHeight(SMALL_FONT_ID);
+  for (int i = 0; i < n; i++) {
+    const auto& e = entries[i];
+    const char* look = e.variant == 0 ? tr(STR_PET_STAGE_SCHOLAR)
+                       : e.variant == 2 ? tr(STR_PET_STAGE_WILD_COMPANION)
+                                        : tr(STR_PET_STAGE_COMPANION);
+    char l1[64], l2[80];
+    snprintf(l1, sizeof(l1), "%s (%s)", e.name[0] ? e.name : tr(STR_VIRTUAL_PET), PetEvolution::typeName(e.type));
+    snprintf(l2, sizeof(l2), tr(STR_PET_RETIRED_STATS_FMT), (unsigned)e.ageDays, look, (unsigned)e.books);
+    renderer.drawText(UI_10_FONT_ID, x, y, l1, true, EpdFontFamily::BOLD);
+    renderer.drawText(SMALL_FONT_ID, x, y + lh + 2, l2, true);
+    y += lh + sh + 14;
+    if (y > renderer.getScreenHeight() - 40) break;
   }
 }
 

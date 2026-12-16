@@ -24,11 +24,13 @@ class VirtualPetActivity final : public Activity {
   bool skipLoopDelay() override { return animActive() || wobbleStep != 0; }
 
  private:
-  enum class ScreenMode { NORMAL, TYPE_SELECT };
+  enum class ScreenMode { NORMAL, TYPE_SELECT, MORE, HALL };
 
   void renderNoPet() const;
   void renderDead() const;
   void renderRetired() const;
+  void renderMore() const;
+  void renderHall() const;
   void renderAlive() const;
   void renderTypeSelect() const;
 

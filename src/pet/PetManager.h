@@ -49,6 +49,7 @@ class PetManager {
   bool disciplinePet();  // scold during attention call
   bool ignoreCry();      // ignore attention call (good if fake, bad if real)
   bool toggleLights();   // toggle sleep lights-off flag
+  void setNoAging(bool on) { state.noAging = on; save(); }
 
   // State queries
   const PetState& getState() const { return state; }

@@ -43,6 +43,7 @@ bool PetManager::load() {
   state.hoursIntoDay    = doc["hoursIntoDay"]    | (uint8_t)0;
   state.daysIntoWeek    = doc["daysIntoWeek"]    | (uint8_t)0;
   state.retired         = doc["retired"]         | false;
+  state.noAging         = doc["noAging"]         | false;
   state.weekStartReadSecs = doc["weekStartReadSecs"] | (uint32_t)0;
   state.lastReadDay     = doc["lastReadDay"]      | (uint16_t)0;
   state.pageAccumulator = doc["pageAccumulator"] | (uint16_t)0;
@@ -122,6 +123,7 @@ bool PetManager::save() {
   doc["hoursIntoDay"]   = state.hoursIntoDay;
   doc["daysIntoWeek"]   = state.daysIntoWeek;
   doc["retired"]        = state.retired;
+  doc["noAging"]        = state.noAging;
   doc["weekStartReadSecs"] = state.weekStartReadSecs;
   doc["lastReadDay"]    = state.lastReadDay;
   doc["pageAccumulator"] = state.pageAccumulator;

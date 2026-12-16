@@ -36,7 +36,7 @@ int VirtualPetActivity::hitActionGrid(const int x, const int y) const {
   const int col = (x - gametouch::BAR_SIDE + GRID_GAP / 2) / (bw + gametouch::BAR_GAP);
   if (col < 0 || col >= GRID_COLS) return -1;
   const int idx = row * GRID_COLS + col;
-  return idx < PetActionMenu::count() ? idx : -1;
+  return idx <= PetActionMenu::count() ? idx : -1;  // == count(): the "More" cell
 }
 
 // Returns true when a tap was consumed.
@@ -63,12 +63,35 @@ bool VirtualPetActivity::handleTouch() {
     return true;
   }
 
+  if (screenMode == ScreenMode::MORE) {
+    const int i = gametouch::hitChoices(renderer, tx, ty, 2);
+    if (i == 0) {
+      screenMode = ScreenMode::HALL;
+      requestUpdate();
+    } else if (i == 1) {
+      PET_MANAGER.setNoAging(!PET_MANAGER.getState().noAging);
+      requestUpdate();
+    }
+    return true;
+  }
+  if (screenMode == ScreenMode::HALL) return true;  // read-only list; Back leaves
+
   if (!PET_MANAGER.exists() || !PET_MANAGER.isAlive()) {
-    if (gametouch::hitBar(renderer, tx, ty, 1) == 0) startHatchFlow();
+    const int b = gametouch::hitBar(renderer, tx, ty, 2);
+    if (b == 0) startHatchFlow();
+    if (b == 1) {
+      screenMode = ScreenMode::HALL;
+      requestUpdate();
+    }
     return true;
   }
 
   const int idx = hitActionGrid(tx, ty);
+  if (idx == PetActionMenu::count()) {  // the 12th cell: "More"
+    screenMode = ScreenMode::MORE;
+    requestUpdate();
+    return true;
+  }
   if (idx >= 0) {
     if (!actionMenu.isActionAvailable(static_cast<PetAction>(idx), PET_MANAGER.getState())) return true;
     actionMenu.select(idx);
@@ -85,6 +108,15 @@ void VirtualPetActivity::loop() {
   }
   if (handleTouch()) {
     updateAnimation();
+    return;
+  }
+  if (screenMode == ScreenMode::MORE || screenMode == ScreenMode::HALL) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      // Hall opened from "More" goes back there; otherwise to the pet.
+      const bool fromMore = screenMode == ScreenMode::HALL && PET_MANAGER.exists() && PET_MANAGER.isAlive();
+      screenMode = fromMore ? ScreenMode::MORE : ScreenMode::NORMAL;
+      requestUpdate();
+    }
     return;
   }
   // Type selection mode: handle Up/Down/Confirm/Back inline

@@ -61,6 +61,7 @@ struct PetState {
   uint16_t currentStreak = 0;   // consecutive days with reading
   uint8_t daysAtStage = 0;      // days in current evolution stage
   uint8_t hoursIntoDay = 0;     // hours toward the next day (carried between ticks)
+  bool noAging = false;         // player setting: no graduation, the pet stays forever (kept across eggs)
   bool retired = false;         // left "to work in the big world" at the end of old age (not dead)
   uint8_t daysIntoWeek = 0;     // days since the last weekly re-education check
   uint32_t weekStartReadSecs = 0; // total reading seconds when that week began

@@ -3,6 +3,7 @@
 #include "PetCareTracker.h"
 #include "PetDecayEngine.h"
 #include "PetEvolution.h"
+#include "PetHall.h"
 
 #include <Arduino.h>
 #include <I18n.h>
@@ -88,7 +89,7 @@ void PetManager::tick() {
     weeklyReeducation(elapsedDays);
 
     // Elder lifespan death check
-    if (state.stage == PetStage::ELDER && state.isAlive()) {
+    if (state.stage == PetStage::ELDER && state.isAlive() && !state.noAging) {
       uint16_t lifespan = (state.careMistakes < PetConfig::ELDER_LIFESPAN_DAYS)
                               ? PetConfig::ELDER_LIFESPAN_DAYS - state.careMistakes
                               : 1;
@@ -97,6 +98,7 @@ void PetManager::tick() {
         // Stage DEAD stops all decay and actions; `retired` picks the screen.
         state.stage = PetStage::DEAD;
         state.retired = true;
+        PetHall::add(state);
         LOG_DBG("PET", "Pet retired (end of elder lifespan)");
       }
     }
@@ -211,7 +213,9 @@ bool PetManager::pet() {
 }
 
 void PetManager::hatchNew(const char* name, uint8_t type) {
+  const bool keepNoAging = state.noAging;  // a player setting, not part of one pet's life
   state = PetState();  // Resets all fields to struct defaults
+  state.noAging = keepNoAging;
   state.initialized = true;
   state.stage = PetStage::EGG;
   state.hunger = 80;
