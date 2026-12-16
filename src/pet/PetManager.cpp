@@ -25,7 +25,24 @@ void PetManager::tick() {
   if (!isTimeValid()) return;
 
   uint32_t now = getCurrentTime();
-  if (state.lastTickTime == 0) {
+
+  // Sleep follows the clock right now, not only whole simulated hours: before,
+  // the flag stayed stale for up to an hour (asleep in daytime, awake at night).
+  {
+    struct tm nowTm;
+    const time_t t = static_cast<time_t>(now);
+    localtime_r(&t, &nowTm);
+    const bool sleepNow = nowTm.tm_hour >= PetConfig::SLEEP_HOUR || nowTm.tm_hour < PetConfig::WAKE_HOUR;
+    if (sleepNow != state.isSleeping) {
+      state.isSleeping = sleepNow;
+      if (sleepNow) state.attentionCall = false;  // a sleeping pet doesn't call
+      save();
+    }
+  }
+
+  if (state.lastTickTime < 1796083200u || state.lastTickTime > now + 3600) {
+    // First tick, or the saved time is in the future (it came from a bogus
+    // clock): restart the timeline from now instead of freezing the pet.
     state.lastTickTime = now;
     save();
     return;
@@ -241,7 +258,11 @@ void PetManager::getMissions(PetMission out[3]) const {
 bool PetManager::isTimeValid() const {
   struct tm timeinfo;
   if (!getLocalTime(&timeinfo, 0)) return false;
-  return timeinfo.tm_year >= 125;
+  // After a reset the RTC can come back at a default date (e.g. 2026-01-01
+  // 00:00), which passed the old "year >= 2025" test and made the pet live
+  // through a fake midnight. Only trust clocks newer than this firmware.
+  static constexpr time_t kMinValidEpoch = 1796083200;  // 2026-12-01
+  return time(nullptr) >= kMinValidEpoch && timeinfo.tm_year >= 125;
 }
 
 uint32_t PetManager::getCurrentTime() const {

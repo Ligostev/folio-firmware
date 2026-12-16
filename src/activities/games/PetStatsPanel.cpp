@@ -17,7 +17,7 @@ void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& sta
   if (state.isSleeping) parts[n++] = tr(STR_PET_ST_SLEEP);
   if (state.isSick) parts[n++] = tr(STR_PET_ST_SICK);
   if (state.wasteCount > 0) parts[n++] = tr(STR_PET_ST_DIRTY);
-  if (state.attentionCall) parts[n++] = tr(STR_PET_ST_CALL);
+  if (state.attentionCall && !state.isSleeping) parts[n++] = tr(STR_PET_ST_CALL);
   if (n == 0 && state.hunger > 70 && state.happiness > 70) parts[n++] = tr(STR_PET_ST_HAPPY);
   if (n == 0) return;
   char line[96];
