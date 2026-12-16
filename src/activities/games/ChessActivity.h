@@ -23,7 +23,9 @@ class ChessActivity final : public Activity {
   enum class Difficulty : uint8_t { EASY = 0, MEDIUM, HARD };
   static constexpr int DIFFICULTY_COUNT = 3;
   Difficulty difficulty = Difficulty::EASY;
-  bool showingDifficultySelect = true;  // pre-game difficulty selection screen
+  bool showingDifficultySelect = true;
+  bool selectFromGame = false;  // select opened from a game: Back returns to the board
+  bool exitArmed = false;       // finished game: first Back arms, second Back exits  // pre-game difficulty selection screen
 
   int8_t board[BOARD][BOARD];  // [row][col], row 0 = top (black side)
   int cursorRow = 0;

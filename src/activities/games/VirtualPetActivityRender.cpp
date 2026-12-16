@@ -152,7 +152,7 @@ void VirtualPetActivity::renderAlive() const {
     readY += 6;
     uint32_t mins = READ_STATS.todayReadSeconds / 60;
     char readLine[80];
-    snprintf(readLine, sizeof(readLine), "%s %lum  |  %s %ud  |  %s %u",
+    snprintf(readLine, sizeof(readLine), tr(STR_PET_READ_LINE_FMT),
              tr(STR_STATS_TODAY), (unsigned long)mins,
              tr(STR_STATS_STREAK), (unsigned)READ_STATS.currentStreak,
              tr(STR_STATS_BOOKS_DONE), (unsigned)READ_STATS.booksFinished);

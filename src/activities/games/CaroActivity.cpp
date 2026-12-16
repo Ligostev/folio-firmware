@@ -186,13 +186,31 @@ bool CaroActivity::handleTouch() {
     if (i >= 0) {
       difficulty = (Difficulty)i;
       showingDifficultySelect = false;
+      selectFromGame = false;
+      exitArmed = false;
       initBoard();
       requestUpdate();
     }
     return true;
   }
-  if (gametouch::hitBar(renderer, tx, ty, 1) == 0 || gameOver) {
+  if (gameOver) {
+    // Result stays until a button is tapped: [play again] [change level].
+    const int b = gametouch::hitBar(renderer, tx, ty, 2);
+    if (b == 0) {
+      exitArmed = false;
+      initBoard();
+      requestUpdate();
+    } else if (b == 1) {
+      exitArmed = false;
+      showingDifficultySelect = true;
+      selectFromGame = true;
+      requestUpdate();
+    }
+    return true;
+  }
+  if (gametouch::hitBar(renderer, tx, ty, 1) == 0) {
     showingDifficultySelect = true;
+    selectFromGame = true;
     requestUpdate();
     return true;
   }
@@ -212,9 +230,17 @@ bool CaroActivity::handleTouch() {
 void CaroActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (showingDifficultySelect) {
-      finish();
-    } else if (gameOver) {
-      showingDifficultySelect = true;
+      if (selectFromGame) {
+        // Opened from a game: go back to that board instead of leaving.
+        showingDifficultySelect = false;
+        selectFromGame = false;
+        requestUpdate();
+      } else {
+        finish();
+      }
+    } else if (gameOver && !exitArmed) {
+      // Keep the result on screen; a second Back leaves.
+      exitArmed = true;
       requestUpdate();
     } else {
       finish();
@@ -402,6 +428,9 @@ void CaroActivity::render(RenderLock&&) {
     int cardX = (pageWidth - msgW - cardPadX * 2) / 2;
     renderer.fillRoundedRect(cardX, statusY - cardPadY, msgW + cardPadX * 2, msgH + cardPadY * 2, 8, Color::Black);
     renderer.drawCenteredText(UI_10_FONT_ID, statusY, msg, false, EpdFontFamily::BOLD);
+    if (exitArmed) {
+      renderer.drawCenteredText(SMALL_FONT_ID, statusY + msgH + cardPadY * 2 + 8, tr(STR_BACK_AGAIN_TO_EXIT));
+    }
   } else {
     renderer.drawCenteredText(SMALL_FONT_ID, statusY, difficultyLabel());
   }
@@ -412,8 +441,13 @@ void CaroActivity::render(RenderLock&&) {
   const auto labels = mappedInput.mapLabels(btn1, btn2, "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (mappedInput.hasTouch()) {
-    const char* bar[] = {tr(STR_NEW_GAME)};
-    gametouch::drawBar(renderer, bar, 1);
+    if (gameOver) {
+      const char* bar[] = {tr(STR_PLAY_AGAIN), tr(STR_CHANGE_LEVEL)};
+      gametouch::drawBar(renderer, bar, 2);
+    } else {
+      const char* bar[] = {tr(STR_NEW_GAME)};
+      gametouch::drawBar(renderer, bar, 1);
+    }
   }
 
   renderer.displayBuffer();

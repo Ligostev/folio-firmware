@@ -260,14 +260,32 @@ void ChessActivity::loop() {
         if (i >= 0) {
           difficulty = (Difficulty)i;
           showingDifficultySelect = false;
+          selectFromGame = false;
+          exitArmed = false;
           initBoard();
           requestUpdate();
         }
         return;
       }
-      if (gametouch::hitBar(renderer, tx, ty, 1) == 0 || gameOver) {
+      if (gameOver) {
+        // Result stays until a button is tapped: [play again] [change level].
+        const int b = gametouch::hitBar(renderer, tx, ty, 2);
+        if (b == 0) {
+          exitArmed = false;
+          initBoard();
+          requestUpdate();
+        } else if (b == 1) {
+          exitArmed = false;
+          showingDifficultySelect = true;
+          selectFromGame = true;
+          requestUpdate();
+        }
+        return;
+      }
+      if (gametouch::hitBar(renderer, tx, ty, 1) == 0) {
         selRow = selCol = -1;
         showingDifficultySelect = true;
+        selectFromGame = true;
         requestUpdate();
         return;
       }
@@ -284,12 +302,20 @@ void ChessActivity::loop() {
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (showingDifficultySelect) {
-      finish();
+      if (selectFromGame) {
+        // Opened from a game: go back to that board instead of leaving.
+        showingDifficultySelect = false;
+        selectFromGame = false;
+        requestUpdate();
+      } else {
+        finish();
+      }
     } else if (selRow >= 0) {
       selRow = selCol = -1;
       requestUpdate();
-    } else if (gameOver) {
-      showingDifficultySelect = true;
+    } else if (gameOver && !exitArmed) {
+      // Keep the result on screen; a second Back leaves.
+      exitArmed = true;
       requestUpdate();
     } else {
       finish();
@@ -502,6 +528,10 @@ void ChessActivity::render(RenderLock&&) {
   if (gameOver) {
     const char* msg = whiteWins ? tr(STR_CHESS_WHITE_WINS) : tr(STR_CHESS_BLACK_WINS);
     renderer.drawCenteredText(SMALL_FONT_ID, statusY, msg, true, EpdFontFamily::BOLD);
+    if (exitArmed) {
+      renderer.drawCenteredText(SMALL_FONT_ID, statusY + renderer.getLineHeight(SMALL_FONT_ID) + 6,
+                                tr(STR_BACK_AGAIN_TO_EXIT));
+    }
   } else {
     const char* turn = whiteTurn ? tr(STR_CHESS_WHITE_TURN) : tr(STR_CHESS_BLACK_TURN);
     renderer.drawCenteredText(SMALL_FONT_ID, statusY, turn);
@@ -521,8 +551,13 @@ void ChessActivity::render(RenderLock&&) {
   const auto labels = mappedInput.mapLabels(btn1, btn2, "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (mappedInput.hasTouch()) {
-    const char* bar[] = {tr(STR_NEW_GAME)};
-    gametouch::drawBar(renderer, bar, 1);
+    if (gameOver) {
+      const char* bar[] = {tr(STR_PLAY_AGAIN), tr(STR_CHANGE_LEVEL)};
+      gametouch::drawBar(renderer, bar, 2);
+    } else {
+      const char* bar[] = {tr(STR_NEW_GAME)};
+      gametouch::drawBar(renderer, bar, 1);
+    }
   }
   renderer.displayBuffer();
 }

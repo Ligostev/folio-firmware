@@ -22,7 +22,9 @@ class CaroActivity final : public Activity {
   Difficulty difficulty = Difficulty::EASY;
   static constexpr int DIFFICULTY_COUNT = 3;
 
-  bool showingDifficultySelect = true;  // pre-game difficulty selection screen
+  bool showingDifficultySelect = true;
+  bool selectFromGame = false;  // select opened from a game: Back returns to the board
+  bool exitArmed = false;       // finished game: first Back arms, second Back exits  // pre-game difficulty selection screen
 
   bool checkWin(int row, int col, uint8_t player) const;
   int countDirection(int row, int col, int dr, int dc, uint8_t player) const;
