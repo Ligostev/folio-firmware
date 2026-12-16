@@ -49,6 +49,13 @@ class PetSpriteRenderer {
   // Attempt to load sprite into spriteBuffer. Returns bytes read (0 on fail).
   static size_t loadSprite(const char* path, size_t expectedBytes);
 
+ public:
+  // Egg rocking like a roly-poly toy: the sprite rotated around its bottom
+  // centre by `angleDeg` (negative = left). `crack` picks the crack level.
+  static void drawEggTilted(const GfxRenderer& renderer, int x, int y, int scale, uint8_t petType, uint8_t crack,
+                            int angleDeg);
+
+ private:
   static void drawFallback(GfxRenderer& renderer, int x, int y, int scale, PetStage stage,
                            uint8_t variant = 0, uint8_t petType = 0, uint8_t animFrame = 0);
 };

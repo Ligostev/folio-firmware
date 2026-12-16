@@ -56,8 +56,7 @@ bool VirtualPetActivity::handleTouch() {
       const int i = (ty - typeListTop) / typeRowH;
       if (i >= 0 && i < static_cast<int>(PetTypeNames::COUNT)) {
         typeSelectIndex = i;
-        // Big sprite swap: half refresh so the previous pet doesn't ghost.
-        renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+        clearPreviewFirst = true;  // blank-then-draw: no ghost and no black flash
         requestUpdate();
       }
     }
@@ -93,12 +92,12 @@ void VirtualPetActivity::loop() {
     }
     buttonNavigator.onPrevious([this] {
       typeSelectIndex = (typeSelectIndex > 0) ? typeSelectIndex - 1 : PetTypeNames::COUNT - 1;
-      renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+      clearPreviewFirst = true;
       requestUpdate();
     });
     buttonNavigator.onNext([this] {
       typeSelectIndex = (typeSelectIndex + 1) % PetTypeNames::COUNT;
-      renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+      clearPreviewFirst = true;
       requestUpdate();
     });
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
@@ -179,7 +178,7 @@ void VirtualPetActivity::updateAnimation() {
     if (wobbleStep != 0) {
       if (now - wobbleStepMs >= WOBBLE_STEP_MS) {
         wobbleStepMs = now;
-        if (++wobbleStep > 3) {
+        if (++wobbleStep > WOBBLE_STEPS) {
           wobbleStep = 0;
           // Clean refresh every few rocks so fast-refresh ghosts don't pile up.
           if (++wobbleCount % 5 == 0) renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);

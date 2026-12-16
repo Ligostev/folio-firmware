@@ -92,10 +92,10 @@ void VirtualPetActivity::renderAlive() const {
 
   // Idle animation: 3-frame cycle (0→1→2→0)
   // Egg wobbles left/center/right; living pets bob up/down/up
-  static const int EGG_WOBBLE[4] = {0, -8, 8, 0};  // indexed by wobbleStep
+  static const int EGG_TILT[6] = {0, -14, 11, -7, 4, 0};  // roly-poly, indexed by wobbleStep
   static const int BOB[3] = {0, 3, 0};
   if (state.stage == PetStage::EGG) {
-    spriteX += EGG_WOBBLE[wobbleStep <= 3 ? wobbleStep : 0];
+    // drawn tilted below
   } else {
     spriteY += BOB[animFrame];
   }
@@ -104,12 +104,19 @@ void VirtualPetActivity::renderAlive() const {
   // toward hatching (days and pages, whichever lags behind).
   uint8_t spriteFrame = animFrame;
   if (state.stage == PetStage::EGG) spriteFrame = static_cast<uint8_t>(eggCrackLevel());
-  PetSpriteRenderer::drawPet(renderer, spriteX, spriteY, state.stage, mood, PET_SCALE,
-                              state.evolutionVariant, state.petType, spriteFrame);
+  if (state.stage == PetStage::EGG) {
+    PetSpriteRenderer::drawEggTilted(renderer, spriteX, spriteY, PET_SCALE, state.petType, spriteFrame,
+                                     EGG_TILT[wobbleStep <= 5 ? wobbleStep : 0]);
+  } else {
+    PetSpriteRenderer::drawPet(renderer, spriteX, spriteY, state.stage, mood, PET_SCALE,
+                                state.evolutionVariant, state.petType, spriteFrame);
+  }
 
   // Draw action feedback icon next to sprite (top-right)
   if (actionIcon != PetAnimIcon::NONE) {
-    drawPetActionIcon(renderer, actionIcon, spriteX + petSize + 8, contentTop + 8);
+    // Right next to the pet: the egg is narrow, the others fill the box.
+    const int iconX = spriteX + (state.stage == PetStage::EGG ? petSize * 3 / 4 + 4 : petSize - 8);
+    drawPetActionIcon(renderer, actionIcon, iconX, contentTop + 12);
   }
 
   // --- Status icons row below sprite ---
@@ -230,6 +237,12 @@ void VirtualPetActivity::renderTypeSelect() const {
   const int previewY = listTop + 8;
 
   // Draw preview sprite of selected type at COMPANION stage (most recognizable)
+  if (clearPreviewFirst) {
+    // Two quick fast refreshes instead of one flashing half refresh: first the
+    // screen without the pet (wipes the previous one), then with the new pet.
+    clearPreviewFirst = false;
+    renderer.displayBuffer();
+  }
   PetSpriteRenderer::drawPet(renderer, previewX, previewY, PetStage::COMPANION, PetMood::HAPPY,
                               PREVIEW_SCALE, /*variant=*/1, static_cast<uint8_t>(typeSelectIndex));
 

@@ -3,6 +3,8 @@
 #include <HalStorage.h>
 
 #include "PetArt32.h"
+
+#include <cmath>
 #include "fontIds.h"
 
 // Static buffer shared across all sprite loads (saves heap, one-at-a-time use)
@@ -133,5 +135,38 @@ void PetSpriteRenderer::drawMini(GfxRenderer& renderer, int x, int y, PetStage s
     renderer.drawImage(spriteBuffer, x, y, MINI_W, MINI_H);
   } else {
     drawFallback(renderer, x, y, /*scale=*/1, stage, variant, petType, /*animFrame=*/0);
+  }
+}
+
+void PetSpriteRenderer::drawEggTilted(const GfxRenderer& renderer, int x, int y, int scale, uint8_t petType,
+                                      uint8_t crack, int angleDeg) {
+  if (petType > 4) petType = 0;
+  if (crack > 2) crack = 2;
+  const uint32_t* rows = petart::kBase[petType][0][crack];
+  const int cell = cellSize(scale);
+  const int size = petart::GRID * cell;
+  const float a = static_cast<float>(angleDeg) * 3.14159265f / 180.0f;
+  const float c = cosf(a), s = sinf(a);
+  // Pivot: bottom centre of the egg, in screen pixels relative to (x, y).
+  const float px = 16.0f * cell, py = 31.0f * cell;
+  // Rotate at screen resolution (not per sprite cell) so the outline keeps
+  // its thickness; each row is emitted as horizontal runs.
+  for (int dy = 0; dy < size; dy++) {
+    int runStart = -1;
+    for (int dx = -size / 4; dx <= size + size / 4; dx++) {
+      bool on = false;
+      if (dx < size + size / 4) {
+        const float rx = dx + 0.5f - px, ry = dy + 0.5f - py;
+        const float sxf = (c * rx + s * ry + px) / cell;
+        const float syf = (-s * rx + c * ry + py) / cell;
+        const int sx = static_cast<int>(floorf(sxf)), sy = static_cast<int>(floorf(syf));
+        on = sx >= 0 && sx < petart::GRID && sy >= 0 && sy < petart::GRID && (rows[sy] & (1u << (31 - sx)));
+      }
+      if (on && runStart < 0) runStart = dx;
+      if (!on && runStart >= 0) {
+        renderer.fillRect(x + runStart, y + dy, dx - runStart, 1);
+        runStart = -1;
+      }
+    }
   }
 }

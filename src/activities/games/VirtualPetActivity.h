@@ -74,8 +74,10 @@ class VirtualPetActivity final : public Activity {
 
   // Egg rocking: a quick 3-step tilt (left, right, centre). Happens on its own
   // more often as hatching nears, and right away on "pat".
-  static constexpr unsigned long WOBBLE_STEP_MS = 350;
-  uint8_t wobbleStep = 0;            // 0 = still, 1..3 = frame of the rock
+  static constexpr unsigned long WOBBLE_STEP_MS = 280;
+  static constexpr uint8_t WOBBLE_STEPS = 5;  // tilt angles: -14, +11, -7, +4, 0 (damped)
+  uint8_t wobbleStep = 0;            // 0 = still, 1..WOBBLE_STEPS = frame of the rock
+  mutable bool clearPreviewFirst = false;    // type select: blank the old pet before drawing the new one
   unsigned long wobbleStepMs = 0;    // when the current step was shown
   unsigned long nextWobbleMs = 0;    // when the next idle rock starts
   uint32_t wobbleCount = 0;
