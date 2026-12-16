@@ -113,13 +113,13 @@ def dog(baby):
         s.pix([(16,20),(15,21),(17,21)])
     else:
         s.body(ell([7,4,25,21])); s.body(ell([9,18,23,31]))
-        s.blob(ell([3,6,10,19])); s.blob(ell([22,6,29,19]))
+        s.blob(ell([3,6,9,19])); s.blob(ell([23,6,29,19]))
         s.white(ell([11,12,21,21])); s.body(ell([11,12,21,21]))
-        s.eye(11,9); s.eye(19,9)
+        s.eye(12,8); s.eye(18,8)
         s.blob(ell([14,13,18,16]))
         s.pix([(16,17),(16,18),(15,19),(17,19)])
-        s.blob(ell([10,22,14,26]))      # spot
-        s.body(lambda d: d.line([(23,26),(27,21),(28,18)],fill=1,width=2))
+        s.blob(ell([11,21,14,24]))      # spot
+        s.blob(lambda d: d.line([(24,27),(27,25),(28,22),(28,20)],fill=1,width=2))   # tail, outside the body
         s.blob(ell([10,28,14,31])); s.blob(ell([18,28,22,31]))
     return s
 def dragon(baby):
