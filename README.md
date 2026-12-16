@@ -5,7 +5,7 @@
 Всё остальное в прошивке — как в оригинальном Folio. Ветка с изменениями — `games`.
 
 **[⬇ Скачать прошивку](https://github.com/Ligostev/folio-firmware/raw/games/dist/folio-1.1.1-games-x4pro.bin)**
-(`dist/folio-1.1.1-games-x4pro.bin`, SHA-256 `cda5e0bf2f5cadc4aeac0a70fac4366ee57b6409d6fa26020fc90936fced123f`)
+(`dist/folio-1.1.1-games-x4pro.bin`, SHA-256 `ec8ae4e582f4c20c48bb89253f2744ff6a06f241d061e638165b15bdb6ef1378`)
 
 ## Что добавлено
 

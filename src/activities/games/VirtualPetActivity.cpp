@@ -14,6 +14,7 @@
 #include "pet/PetState.h"
 #include "pet/PetReadingStatsShim.h"
 #include "GameTouch.h"
+#include "pet/PetSpriteRenderer.h"
 #include "pet/PetEvolution.h"
 
 // ---- Lifecycle ----------------------------------------------------------
@@ -84,6 +85,21 @@ bool VirtualPetActivity::handleTouch() {
       requestUpdate();
     }
     return true;
+  }
+
+  // Tapping the pet itself pats it (same as the "Pat" button).
+  {
+    const int petSize = PetSpriteRenderer::displaySize(3);
+    const int px = (renderer.getScreenWidth() - petSize) / 2;
+    const int py = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+    if (tx >= px - 20 && tx < px + petSize + 20 && ty >= py && ty < py + petSize) {
+      if (actionMenu.isActionAvailable(PetAction::PET_PET, PET_MANAGER.getState())) {
+        actionMenu.select(static_cast<int>(PetAction::PET_PET));
+        executeSelectedAction();
+        requestUpdate();
+      }
+      return true;
+    }
   }
 
   const int idx = hitActionGrid(tx, ty);
