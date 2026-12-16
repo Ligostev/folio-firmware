@@ -100,8 +100,18 @@ void VirtualPetActivity::renderAlive() const {
     spriteY += BOB[animFrame];
   }
 
+  // Egg: the sprite frame is the crack level (0..2), growing with progress
+  // toward hatching (days and pages, whichever lags behind).
+  uint8_t spriteFrame = animFrame;
+  if (state.stage == PetStage::EGG) {
+    const auto& req = PetConfig::EVOLUTION[0];
+    const uint32_t pDays = req.minDays ? (uint32_t)state.daysAtStage * 100u / req.minDays : 100u;
+    const uint32_t pPages = req.minPages ? (uint32_t)state.totalPagesRead * 100u / req.minPages : 100u;
+    const uint32_t p = pDays < pPages ? pDays : pPages;
+    spriteFrame = p >= 67 ? 2 : (p >= 34 ? 1 : 0);
+  }
   PetSpriteRenderer::drawPet(renderer, spriteX, spriteY, state.stage, mood, PET_SCALE,
-                              state.evolutionVariant, state.petType, animFrame);
+                              state.evolutionVariant, state.petType, spriteFrame);
 
   // Draw action feedback icon next to sprite (top-right)
   if (actionIcon != PetAnimIcon::NONE) {

@@ -125,9 +125,8 @@ def dog(baby):
         s.eye(11,8); s.eye(19,8)
         s.blob(ell([14,13,18,16]))
         s.pix([(16,17),(16,18),(15,19),(17,19)])
-        s.blob(ell([11,21,14,24]))      # spot
         s.blob(lambda d: d.line([(24,27),(27,25),(28,22),(28,20)],fill=1,width=2))   # tail, outside the body
-        s.blob(ell([10,28,14,31])); s.blob(ell([18,28,22,31]))
+        s.blob(ell([9,28,13,31])); s.blob(ell([19,28,23,31]))
     return s
 def dragon(baby):
     s=S()
@@ -180,8 +179,18 @@ def egg_shape(d):
     d.polygon(pts,fill=1)
 def egg():
     s=S(); s.body(egg_shape)
-    s.blob(multi(ell([13,9,15,11]),ell([18,15,21,18]),ell([11,20,14,23]),ell([18,24,20,26])))
+    s.blob(multi(ell([11,8,13,10]),ell([18,9,21,12]),ell([11,21,14,24]),ell([18,24,20,26])))
     return s.px
+def egg_cracks():
+    """Egg frames = crack level 0..2 (closer to hatching)."""
+    e0=egg()
+    e1=e0.copy()
+    for x,y in [(9,16),(10,17),(11,16),(12,17),(13,16),(14,17)]: e1[y,x]=True
+    e2=e1.copy()
+    for x,y in [(15,16),(16,17),(17,16),(18,17),(19,16),(20,17),(21,16),(22,17),(12,18),(12,19),(11,20),(16,15),(16,14),(17,13)]: e2[y,x]=True
+    e2[16:18,9:23]&=True
+    return [e0,e1,e2]
+
 def dead():
     s=S()
     s.body(lambda d: d.rounded_rectangle([8,4,24,28],radius=7,fill=1))
@@ -197,7 +206,7 @@ def build():
     for f in PETS:
         b=f(True); a=f(False)
         stages=[]
-        e=egg(); stages.append([e,e,e])
+        stages.append(egg_cracks())
         stages.append([shell(b.px),shell(blink(b)),shell(b.px)])
         stages.append([b.px,blink(b),b.px])
         stages.append([a.px,blink(a),a.px])
