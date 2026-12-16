@@ -42,14 +42,21 @@ def glasses(sp):
     out=sp.px.copy()
     img=Image.fromarray(np.zeros((N,N),np.uint8)); d=ImageDraw.Draw(img)
     cs=[]
+    r=3.5
+    if len(sp.eyes)==2:
+        dist=abs(sp.eyes[1][0]-sp.eyes[0][0])
+        r=min(3.5,dist/2-0.5)
     for x,y,w,h in sp.eyes:
-        cx=x+w/2-0.5; cy=y+h/2-0.5; r=3.5
+        cx=x+w/2-0.5; cy=y+h/2-0.5
         d.ellipse([cx-r,cy-r,cx+r,cy+r],outline=1); cs.append((cx,cy))
     if len(cs)==2:
-        (ax,ay),(bx,by)=cs; d.line([ax+3.5,ay,bx-3.5,by],fill=1)
+        (ax,ay),(bx,by)=cs; d.line([ax+r,ay,bx-r,by],fill=1)
     g=np.array(img,bool)
-    # white inside rings except eyes
     out|=g
+    if r<3.5:
+        # tight rings: shrink the eyes to 2x2 dots so the lenses read as lenses
+        for x,y,w,h in sp.eyes:
+            out[y:y+h,x:x+w]=False; out[y+1:y+h,x+1:x+w]=True
     return out
 def shell(px):
     out=px.copy()
@@ -115,7 +122,7 @@ def dog(baby):
         s.body(ell([7,4,25,21])); s.body(ell([9,18,23,31]))
         s.blob(ell([3,6,9,19])); s.blob(ell([23,6,29,19]))
         s.white(ell([11,12,21,21])); s.body(ell([11,12,21,21]))
-        s.eye(12,8); s.eye(18,8)
+        s.eye(11,8); s.eye(19,8)
         s.blob(ell([14,13,18,16]))
         s.pix([(16,17),(16,18),(15,19),(17,19)])
         s.blob(ell([11,21,14,24]))      # spot
