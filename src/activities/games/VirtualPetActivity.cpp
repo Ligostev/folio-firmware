@@ -172,6 +172,8 @@ void VirtualPetActivity::updateAnimation() {
   if (now - lastAnimMs >= ANIM_INTERVAL_MS) {
     lastAnimMs = now;
     animFrame = (animFrame + 1) % 3;
+    // Every few idle frames do a half refresh to wipe fast-refresh ghosting.
+    if (++idleFrames % 6 == 0) renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
     requestUpdate();
   }
 }

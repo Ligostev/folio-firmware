@@ -41,6 +41,7 @@ class VirtualPetActivity final : public Activity {
   void renderActionGrid(int top) const;
   int hitActionGrid(int x, int y) const;
   bool handleTouch();
+  uint32_t idleFrames = 0;
   mutable int touchGridTop = -1;
   mutable int typeListTop = 0;
   mutable int typeRowH = 0;
@@ -73,6 +74,6 @@ class VirtualPetActivity final : public Activity {
   PetAnimIcon actionIcon = PetAnimIcon::NONE;
   unsigned long actionIconEndMs = 0; // millis() when icon should disappear
 
-  static constexpr unsigned long ANIM_INTERVAL_MS = 4000;   // idle breathing period
+  static constexpr unsigned long ANIM_INTERVAL_MS = 30000;  // idle blink period (was 4 s: constant e-ink refreshes made taps lag)
   static constexpr unsigned long ACTION_ICON_DURATION_MS = 1500;
 };
