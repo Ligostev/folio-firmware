@@ -2,31 +2,32 @@
 
 #include <I18n.h>
 
+#include <cstring>
+
 #include "fontIds.h"
 
 // ---- Status icons -------------------------------------------------------
 
 void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& state,
                                        int x, int y, int w) const {
-  // Draw small text indicators for active conditions, spaced horizontally.
-  // E-ink limitation: no real icons, use text symbols.
-  const int lh = renderer.getLineHeight(SMALL_FONT_ID);
-  int cx = x;
-  const int spacing = 6;
-
-  auto drawIcon = [&](const char* symbol) {
-    renderer.drawText(SMALL_FONT_ID, cx, y, symbol);
-    cx += renderer.getTextWidth(SMALL_FONT_ID, symbol) + spacing;
-  };
-
-  if (state.isSleeping)    drawIcon("ZZ");
-  if (state.isSick)        drawIcon("+");
-  if (state.wasteCount > 0) drawIcon("**");
-  if (state.attentionCall) drawIcon("!");
-  if (state.hunger > 70 && state.happiness > 70) drawIcon("<3");
-
-  (void)w;
-  (void)lh;
+  // One centered status line in words (the old ASCII symbols like "<3"
+  // were unreadable): e.g. "Спит  |  Грязно".
+  const char* parts[5];
+  int n = 0;
+  if (state.isSleeping) parts[n++] = tr(STR_PET_ST_SLEEP);
+  if (state.isSick) parts[n++] = tr(STR_PET_ST_SICK);
+  if (state.wasteCount > 0) parts[n++] = tr(STR_PET_ST_DIRTY);
+  if (state.attentionCall) parts[n++] = tr(STR_PET_ST_CALL);
+  if (n == 0 && state.hunger > 70 && state.happiness > 70) parts[n++] = tr(STR_PET_ST_HAPPY);
+  if (n == 0) return;
+  char line[96];
+  line[0] = '\0';
+  for (int i = 0; i < n; i++) {
+    if (i) strncat(line, "  |  ", sizeof(line) - strlen(line) - 1);
+    strncat(line, parts[i], sizeof(line) - strlen(line) - 1);
+  }
+  const int tw = renderer.getTextWidth(SMALL_FONT_ID, line);
+  renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, y, line, true, EpdFontFamily::BOLD);
 }
 
 // ---- Stat bars ----------------------------------------------------------
