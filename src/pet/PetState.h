@@ -61,6 +61,8 @@ struct PetState {
   uint16_t currentStreak = 0;   // consecutive days with reading
   uint8_t daysAtStage = 0;      // days in current evolution stage
   uint8_t hoursIntoDay = 0;     // hours toward the next day (carried between ticks)
+  uint8_t daysIntoWeek = 0;     // days since the last weekly re-education check
+  uint32_t weekStartReadSecs = 0; // total reading seconds when that week began
   uint16_t lastReadDay = 0;     // day-of-year of last reading (for streak)
   uint16_t pageAccumulator = 0; // pages since last feed (batched every 20)
 

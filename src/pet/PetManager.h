@@ -69,6 +69,8 @@ class PetManager {
   unsigned long lastExerciseMs = 0;     // millis() of last exercise (cooldown)
   bool loaded = false;
   const char* lastFeedback = nullptr;   // feedback string for UI display
+  char feedbackBuf[64] = {};            // formatted feedback (with the pet's name)
+  void weeklyReeducation(uint8_t elapsedDays);
 
   // Internal helpers
   void updateStreak();

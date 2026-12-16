@@ -734,3 +734,5 @@ STR_PET_HATCH_BOTH_FMT: "До вылупления: %u ч и %u мин чтен�
 STR_PET_HATCH_HOURS_FMT: "До вылупления: %u ч"
 STR_PET_HATCH_READ_FMT: "До вылупления: %u мин чтения"
 STR_PET_HATCH_SOON: "Вот-вот вылупится!"
+STR_PET_REEDUCATED_UP_FMT: "%s исправляется!"
+STR_PET_REEDUCATED_DOWN_FMT: "%s дичает…"

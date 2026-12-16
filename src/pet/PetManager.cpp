@@ -85,6 +85,7 @@ void PetManager::tick() {
     PetCareTracker::updateCareScore(state);
     PetEvolution::checkEvolution(state);
     updateStreak();
+    weeklyReeducation(elapsedDays);
 
     // Elder lifespan death check
     if (state.stage == PetStage::ELDER && state.isAlive()) {
@@ -300,4 +301,39 @@ uint8_t PetManager::clampSub(uint8_t val, uint8_t amount) {
 uint8_t PetManager::clampAdd(uint8_t val, uint8_t amount) {
   uint16_t result = static_cast<uint16_t>(val) + amount;
   return (result > PetConfig::MAX_STAT) ? PetConfig::MAX_STAT : static_cast<uint8_t>(result);
+}
+
+// Weekly re-education (not in CrossPet): from Youngster on, the reading of
+// the past week nudges the look one step - wild -> normal -> scholar with a
+// good week, the other way with an empty one. Variant: 0 scholar, 1 normal,
+// 2 wild.
+void PetManager::weeklyReeducation(uint8_t elapsedDays) {
+  if (state.stage < PetStage::YOUNGSTER || !state.isAlive()) {
+    state.daysIntoWeek = 0;
+    state.weekStartReadSecs = state.lastKnownReadSeconds;
+    return;
+  }
+  const uint16_t d = static_cast<uint16_t>(state.daysIntoWeek) + elapsedDays;
+  if (d < 7) {
+    state.daysIntoWeek = static_cast<uint8_t>(d);
+    return;
+  }
+  const uint32_t weekSecs = state.lastKnownReadSeconds > state.weekStartReadSecs
+                                ? state.lastKnownReadSeconds - state.weekStartReadSecs
+                                : 0;
+  state.daysIntoWeek = 0;
+  state.weekStartReadSecs = state.lastKnownReadSeconds;
+
+  const char* name = state.petName[0] ? state.petName : tr(STR_VIRTUAL_PET);
+  const bool goodWeek = state.currentStreak >= 7 || weekSecs >= 210u * 60u;  // 3.5 h a week
+  const bool emptyWeek = weekSecs < 30u * 60u;                              // under 30 min
+  if (goodWeek && state.evolutionVariant > 0) {
+    state.evolutionVariant--;
+    snprintf(feedbackBuf, sizeof(feedbackBuf), tr(STR_PET_REEDUCATED_UP_FMT), name);
+    lastFeedback = feedbackBuf;
+  } else if (emptyWeek && state.evolutionVariant < 2) {
+    state.evolutionVariant++;
+    snprintf(feedbackBuf, sizeof(feedbackBuf), tr(STR_PET_REEDUCATED_DOWN_FMT), name);
+    lastFeedback = feedbackBuf;
+  }
 }
