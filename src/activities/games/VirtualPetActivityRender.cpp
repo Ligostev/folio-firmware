@@ -92,7 +92,7 @@ void VirtualPetActivity::renderAlive() const {
 
   // Idle animation: 3-frame cycle (0→1→2→0)
   // Egg wobbles left/center/right; living pets bob up/down/up
-  static const int EGG_TILT[6] = {0, -14, 11, -7, 4, 0};  // roly-poly, indexed by wobbleStep
+  static const int EGG_TILT[8] = {0, -9, 8, -6, 5, -3, 2, 0};  // roly-poly sway, indexed by wobbleStep
   static const int BOB[3] = {0, 3, 0};
   if (state.stage == PetStage::EGG) {
     // drawn tilted below
@@ -106,7 +106,8 @@ void VirtualPetActivity::renderAlive() const {
   if (state.stage == PetStage::EGG) spriteFrame = static_cast<uint8_t>(eggCrackLevel());
   if (state.stage == PetStage::EGG) {
     PetSpriteRenderer::drawEggTilted(renderer, spriteX, spriteY, PET_SCALE, state.petType, spriteFrame,
-                                     EGG_TILT[wobbleStep <= 5 ? wobbleStep : 0]);
+                                     EGG_TILT[wobbleStep <= 7 ? wobbleStep : 0]);
+    if (wobbleStep) wobbleFrameShown = true;
   } else {
     PetSpriteRenderer::drawPet(renderer, spriteX, spriteY, state.stage, mood, PET_SCALE,
                                 state.evolutionVariant, state.petType, spriteFrame);
@@ -207,12 +208,18 @@ void VirtualPetActivity::renderActionGrid(const int top) const {
     const int y = top + (i / GRID_COLS) * (GRID_BTN_H + GRID_GAP);
     const auto action = static_cast<PetAction>(i);
     const bool avail = actionMenu.isActionAvailable(action, state);
+    if (!avail) {
+      // Unavailable: grey (dithered) fill and crossed out corner to corner.
+      renderer.fillRoundedRect(x, y, bw, GRID_BTN_H, 8, Color::LightGray);
+      renderer.drawLine(x + 6, y + 6, x + bw - 7, y + GRID_BTN_H - 7);
+      renderer.drawLine(x + bw - 7, y + 6, x + 6, y + GRID_BTN_H - 7);
+    }
     renderer.drawRoundedRect(x, y, bw, GRID_BTN_H, avail ? 2 : 1, 8, true);
     const char* label = PetActionMenu::actionLabel(action);
     const int tw = renderer.getTextWidth(SMALL_FONT_ID, label);
     const int tx = x + (bw - tw) / 2;
     renderer.drawText(SMALL_FONT_ID, tx < x + 3 ? x + 3 : tx, y + (GRID_BTN_H - lh) / 2, label, true);
-    if (!avail) renderer.drawLine(x + 8, y + GRID_BTN_H - 10, x + bw - 8, y + GRID_BTN_H - 10);
+
   }
 }
 
@@ -238,13 +245,15 @@ void VirtualPetActivity::renderTypeSelect() const {
 
   // Draw preview sprite of selected type at COMPANION stage (most recognizable)
   if (clearPreviewFirst) {
-    // Two quick fast refreshes instead of one flashing half refresh: first the
-    // screen without the pet (wipes the previous one), then with the new pet.
+    // Pass 1 of a pet switch: everything but the pet (wipes the old one with a
+    // quick refresh); the loop then asks for pass 2 with the new pet. Two
+    // calm fast refreshes instead of a flashing half refresh.
     clearPreviewFirst = false;
-    renderer.displayBuffer();
-  }
+    secondPassPending = true;
+  } else {
   PetSpriteRenderer::drawPet(renderer, previewX, previewY, PetStage::COMPANION, PetMood::HAPPY,
-                              PREVIEW_SCALE, /*variant=*/1, static_cast<uint8_t>(typeSelectIndex));
+                                PREVIEW_SCALE, /*variant=*/1, static_cast<uint8_t>(typeSelectIndex));
+  }
 
   // Draw selected type name below preview
   const char* selectedName = PetEvolution::typeName(typeSelectIndex);

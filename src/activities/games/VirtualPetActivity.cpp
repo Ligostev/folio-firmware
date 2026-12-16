@@ -79,6 +79,10 @@ bool VirtualPetActivity::handleTouch() {
 }
 
 void VirtualPetActivity::loop() {
+  if (secondPassPending) {
+    secondPassPending = false;
+    requestUpdate();  // pass 2 of a pet switch: draw the new pet
+  }
   if (handleTouch()) {
     updateAnimation();
     return;
@@ -176,7 +180,10 @@ void VirtualPetActivity::updateAnimation() {
                      screenMode == ScreenMode::NORMAL;
   if (isEgg) {
     if (wobbleStep != 0) {
-      if (now - wobbleStepMs >= WOBBLE_STEP_MS) {
+      // Next tilt only once the current one was really drawn: e-ink refresh is
+      // slower than the timer, and skipped frames made it lean one way only.
+      if (wobbleFrameShown && now - wobbleStepMs >= WOBBLE_STEP_MS) {
+        wobbleFrameShown = false;
         wobbleStepMs = now;
         if (++wobbleStep > WOBBLE_STEPS) {
           wobbleStep = 0;
@@ -218,6 +225,7 @@ int VirtualPetActivity::eggCrackLevel() const {
 
 void VirtualPetActivity::startWobble() {
   wobbleStep = 1;
+  wobbleFrameShown = false;
   wobbleStepMs = millis();
   requestUpdate();
 }
