@@ -255,6 +255,10 @@ void ChessActivity::loop() {
   if (mappedInput.hasTouch() && !mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     int tx = 0, ty = 0;
     if (mappedInput.wasScreenTapped(tx, ty)) {
+      if (exitArmed) {
+        exitArmed = false;
+        requestUpdate();
+      }
       if (showingDifficultySelect) {
         const int i = gametouch::hitChoices(renderer, tx, ty, DIFFICULTY_COUNT);
         if (i >= 0) {
@@ -313,8 +317,9 @@ void ChessActivity::loop() {
     } else if (selRow >= 0) {
       selRow = selCol = -1;
       requestUpdate();
-    } else if (gameOver && !exitArmed) {
-      // Keep the result on screen; a second Back leaves.
+    } else if (!exitArmed) {
+      // On the board a single stray Back (edge swipe, header tap) never
+      // leaves: the first one arms, a second one exits.
       exitArmed = true;
       requestUpdate();
     } else {
@@ -534,7 +539,7 @@ void ChessActivity::render(RenderLock&&) {
     }
   } else {
     const char* turn = whiteTurn ? tr(STR_CHESS_WHITE_TURN) : tr(STR_CHESS_BLACK_TURN);
-    renderer.drawCenteredText(SMALL_FONT_ID, statusY, turn);
+    renderer.drawCenteredText(SMALL_FONT_ID, statusY, exitArmed ? tr(STR_BACK_AGAIN_TO_EXIT) : turn);
   }
 
   // Button hints

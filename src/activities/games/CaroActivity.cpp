@@ -180,6 +180,10 @@ bool CaroActivity::handleTouch() {
   if (!mappedInput.hasTouch()) return false;
   int tx = 0, ty = 0;
   if (!mappedInput.wasScreenTapped(tx, ty)) return false;
+  if (exitArmed) {
+    exitArmed = false;
+    requestUpdate();
+  }
 
   if (showingDifficultySelect) {
     const int i = gametouch::hitChoices(renderer, tx, ty, DIFFICULTY_COUNT);
@@ -238,8 +242,9 @@ void CaroActivity::loop() {
       } else {
         finish();
       }
-    } else if (gameOver && !exitArmed) {
-      // Keep the result on screen; a second Back leaves.
+    } else if (!exitArmed) {
+      // On the board a single stray Back (edge swipe, header tap) never
+      // leaves: the first one arms, a second one exits.
       exitArmed = true;
       requestUpdate();
     } else {
@@ -432,7 +437,7 @@ void CaroActivity::render(RenderLock&&) {
       renderer.drawCenteredText(SMALL_FONT_ID, statusY + msgH + cardPadY * 2 + 8, tr(STR_BACK_AGAIN_TO_EXIT));
     }
   } else {
-    renderer.drawCenteredText(SMALL_FONT_ID, statusY, difficultyLabel());
+    renderer.drawCenteredText(SMALL_FONT_ID, statusY, exitArmed ? tr(STR_BACK_AGAIN_TO_EXIT) : difficultyLabel());
   }
 
   // Button hints
