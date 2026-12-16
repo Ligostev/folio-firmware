@@ -15,7 +15,24 @@ void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& sta
   const char* parts[5];
   int n = 0;
   if (state.stage == PetStage::EGG) {
-    const char* egg = tr(STR_PET_ST_EGG);
+    // Time left to hatch: whole days at this stage + reading (90 s = 1 page).
+    const auto& req = PetConfig::EVOLUTION[0];
+    const uint32_t needH = static_cast<uint32_t>(req.minDays) * 24u;
+    const uint32_t haveH = static_cast<uint32_t>(state.daysAtStage) * 24u + state.hoursIntoDay;
+    const uint32_t hoursLeft = haveH >= needH ? 0 : needH - haveH;
+    const uint32_t pagesLeft = state.totalPagesRead >= req.minPages ? 0 : req.minPages - state.totalPagesRead;
+    const uint32_t minLeft = (pagesLeft * 90u + 59u) / 60u;
+    char buf[96];
+    const char* egg = buf;
+    if (hoursLeft && minLeft) {
+      snprintf(buf, sizeof(buf), tr(STR_PET_HATCH_BOTH_FMT), (unsigned)hoursLeft, (unsigned)minLeft);
+    } else if (hoursLeft) {
+      snprintf(buf, sizeof(buf), tr(STR_PET_HATCH_HOURS_FMT), (unsigned)hoursLeft);
+    } else if (minLeft) {
+      snprintf(buf, sizeof(buf), tr(STR_PET_HATCH_READ_FMT), (unsigned)minLeft);
+    } else {
+      egg = tr(STR_PET_HATCH_SOON);
+    }
     const int tw = renderer.getTextWidth(SMALL_FONT_ID, egg);
     renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, y, egg, true, EpdFontFamily::BOLD);
     return;

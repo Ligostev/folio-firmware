@@ -72,9 +72,13 @@ void PetManager::tick() {
     PetCareTracker::generateAttentionCall(state, now);
   }
 
-  state.lastTickTime = now;
-
-  uint8_t elapsedDays = static_cast<uint8_t>(elapsedHours / 24);
+  // Keep the leftover minutes and hours: CrossPet set lastTickTime = now and
+  // only counted whole days per tick, so a pet opened every few hours never
+  // aged a single day (and an egg never hatched).
+  state.lastTickTime += elapsedHours * 3600u;
+  const uint32_t totalHours = static_cast<uint32_t>(state.hoursIntoDay) + elapsedHours;
+  state.hoursIntoDay = static_cast<uint8_t>(totalHours % 24);
+  uint8_t elapsedDays = static_cast<uint8_t>(totalHours / 24 > 255 ? 255 : totalHours / 24);
   if (elapsedDays > 0) {
     state.daysAtStage += elapsedDays;
     state.totalAge    += elapsedDays;
@@ -94,6 +98,7 @@ void PetManager::tick() {
     }
   }
 
+  if (state.isAlive()) PetEvolution::checkEvolution(state);
   save();
 }
 
@@ -178,6 +183,10 @@ void PetManager::syncFromReadingStats() {
   LOG_DBG("PET", "Synced: meals=%lu pages=%lu streak=%d happy=%d",
           (unsigned long)meals, (unsigned long)state.totalPagesRead,
           state.currentStreak, state.happiness);
+  if (state.exists() && state.isAlive()) {
+    PetEvolution::checkEvolution(state);
+    save();
+  }
 }
 
 // --- User interaction ---
