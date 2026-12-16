@@ -32,7 +32,13 @@ void PetManager::tick() {
     struct tm nowTm;
     const time_t t = static_cast<time_t>(now);
     localtime_r(&t, &nowTm);
-    const bool sleepNow = nowTm.tm_hour >= PetConfig::SLEEP_HOUR || nowTm.tm_hour < PetConfig::WAKE_HOUR;
+    // An egg neither sleeps nor calls.
+    const bool sleepNow = state.stage != PetStage::EGG &&
+                          (nowTm.tm_hour >= PetConfig::SLEEP_HOUR || nowTm.tm_hour < PetConfig::WAKE_HOUR);
+    if (state.stage == PetStage::EGG && state.attentionCall) {
+      state.attentionCall = false;
+      save();
+    }
     if (sleepNow != state.isSleeping) {
       state.isSleeping = sleepNow;
       if (sleepNow) state.attentionCall = false;  // a sleeping pet doesn't call
@@ -59,10 +65,12 @@ void PetManager::tick() {
   localtime_r(&startTime, &startTm);
   uint8_t startHour = static_cast<uint8_t>(startTm.tm_hour);
 
-  PetDecayEngine::applyDecay(state, elapsedHours, startHour);
-  PetCareTracker::checkCareMistakes(state, elapsedHours);
-  PetCareTracker::expireAttentionCall(state, now);
-  PetCareTracker::generateAttentionCall(state, now);
+  if (state.stage != PetStage::EGG) {  // an egg doesn't get hungry or call
+    PetDecayEngine::applyDecay(state, elapsedHours, startHour);
+    PetCareTracker::checkCareMistakes(state, elapsedHours);
+    PetCareTracker::expireAttentionCall(state, now);
+    PetCareTracker::generateAttentionCall(state, now);
+  }
 
   state.lastTickTime = now;
 

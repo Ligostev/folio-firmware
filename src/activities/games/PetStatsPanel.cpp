@@ -14,6 +14,12 @@ void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& sta
   // were unreadable): e.g. "Спит  |  Грязно".
   const char* parts[5];
   int n = 0;
+  if (state.stage == PetStage::EGG) {
+    const char* egg = tr(STR_PET_ST_EGG);
+    const int tw = renderer.getTextWidth(SMALL_FONT_ID, egg);
+    renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, y, egg, true, EpdFontFamily::BOLD);
+    return;
+  }
   if (state.isSleeping) parts[n++] = tr(STR_PET_ST_SLEEP);
   if (state.isSick) parts[n++] = tr(STR_PET_ST_SICK);
   if (state.wasteCount > 0) parts[n++] = tr(STR_PET_ST_DIRTY);

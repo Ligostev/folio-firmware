@@ -71,6 +71,7 @@ bool VirtualPetActivity::handleTouch() {
 
   const int idx = hitActionGrid(tx, ty);
   if (idx >= 0) {
+    if (!actionMenu.isActionAvailable(static_cast<PetAction>(idx), PET_MANAGER.getState())) return true;
     actionMenu.select(idx);
     executeSelectedAction();
     requestUpdate();

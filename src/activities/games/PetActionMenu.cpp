@@ -23,6 +23,11 @@ PetAction PetActionMenu::getSelected() const {
 bool PetActionMenu::isActionAvailable(PetAction action, const PetState& state) const {
   if (!state.isAlive()) return false;
 
+  // An egg can't eat, play or be scolded: only name, kind and a gentle pat.
+  if (state.stage == PetStage::EGG) {
+    return action == PetAction::RENAME || action == PetAction::CHANGE_TYPE || action == PetAction::PET_PET;
+  }
+
   switch (action) {
     case PetAction::FEED_MEAL:
     case PetAction::FEED_SNACK:
