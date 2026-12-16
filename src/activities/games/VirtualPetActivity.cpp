@@ -151,7 +151,11 @@ void VirtualPetActivity::executeSelectedAction() {
     case PetAction::SCOLD:         PET_MANAGER.disciplinePet(); triggerActionIcon(PetAnimIcon::SCOLD);    break;
     case PetAction::IGNORE_CRY:    PET_MANAGER.ignoreCry();     break;
     case PetAction::TOGGLE_LIGHTS: PET_MANAGER.toggleLights();  triggerActionIcon(PetAnimIcon::SLEEP);    break;
-    case PetAction::PET_PET:       PET_MANAGER.pet();           triggerActionIcon(PetAnimIcon::HEART);    break;
+    case PetAction::PET_PET:
+      PET_MANAGER.pet();
+      triggerActionIcon(PetAnimIcon::HEART);
+      if (PET_MANAGER.getState().stage == PetStage::EGG) startWobble();
+      break;
     case PetAction::RENAME:        startRenameFlow();           return;
     case PetAction::CHANGE_TYPE:   startTypeSelectForChange();  return;
     default: break;
@@ -169,6 +173,31 @@ void VirtualPetActivity::updateAnimation() {
     requestUpdate();
   }
 
+  const bool isEgg = PET_MANAGER.exists() && PET_MANAGER.getState().stage == PetStage::EGG &&
+                     screenMode == ScreenMode::NORMAL;
+  if (isEgg) {
+    if (wobbleStep != 0) {
+      if (now - wobbleStepMs >= WOBBLE_STEP_MS) {
+        wobbleStepMs = now;
+        if (++wobbleStep > 3) {
+          wobbleStep = 0;
+          // Clean refresh every few rocks so fast-refresh ghosts don't pile up.
+          if (++wobbleCount % 5 == 0) renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+        }
+        requestUpdate();
+      }
+    } else {
+      // Rocks more often as it gets closer to hatching: 30 s, 15 s, 10 s.
+      static constexpr unsigned long kInterval[3] = {30000, 15000, 10000};
+      if (nextWobbleMs == 0) nextWobbleMs = now + kInterval[eggCrackLevel()];
+      if ((long)(now - nextWobbleMs) >= 0) {
+        nextWobbleMs = now + kInterval[eggCrackLevel()];
+        startWobble();
+      }
+    }
+    return;  // an egg has no idle blink
+  }
+
   // Idle breathing / wobble toggle
   if (now - lastAnimMs >= ANIM_INTERVAL_MS) {
     lastAnimMs = now;
@@ -177,6 +206,21 @@ void VirtualPetActivity::updateAnimation() {
     if (++idleFrames % 6 == 0) renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
     requestUpdate();
   }
+}
+
+int VirtualPetActivity::eggCrackLevel() const {
+  const auto& state = PET_MANAGER.getState();
+  const auto& req = PetConfig::EVOLUTION[0];
+  const uint32_t pDays = req.minDays ? (uint32_t)state.daysAtStage * 100u / req.minDays : 100u;
+  const uint32_t pPages = req.minPages ? (uint32_t)state.totalPagesRead * 100u / req.minPages : 100u;
+  const uint32_t p = pDays < pPages ? pDays : pPages;
+  return p >= 67 ? 2 : (p >= 34 ? 1 : 0);
+}
+
+void VirtualPetActivity::startWobble() {
+  wobbleStep = 1;
+  wobbleStepMs = millis();
+  requestUpdate();
 }
 
 void VirtualPetActivity::triggerActionIcon(PetAnimIcon icon) {

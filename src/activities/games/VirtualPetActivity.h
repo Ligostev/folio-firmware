@@ -21,7 +21,7 @@ class VirtualPetActivity final : public Activity {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool skipLoopDelay() override { return animActive(); }
+  bool skipLoopDelay() override { return animActive() || wobbleStep != 0; }
 
  private:
   enum class ScreenMode { NORMAL, TYPE_SELECT };
@@ -71,6 +71,16 @@ class VirtualPetActivity final : public Activity {
   // Animation state
   uint8_t animFrame = 0;             // 0, 1, or 2 — cycles through 3 animation frames
   unsigned long lastAnimMs = 0;      // millis() of last frame toggle
+
+  // Egg rocking: a quick 3-step tilt (left, right, centre). Happens on its own
+  // more often as hatching nears, and right away on "pat".
+  static constexpr unsigned long WOBBLE_STEP_MS = 350;
+  uint8_t wobbleStep = 0;            // 0 = still, 1..3 = frame of the rock
+  unsigned long wobbleStepMs = 0;    // when the current step was shown
+  unsigned long nextWobbleMs = 0;    // when the next idle rock starts
+  uint32_t wobbleCount = 0;
+  int eggCrackLevel() const;         // 0..2 from progress toward hatching
+  void startWobble();
   PetAnimIcon actionIcon = PetAnimIcon::NONE;
   unsigned long actionIconEndMs = 0; // millis() when icon should disappear
 

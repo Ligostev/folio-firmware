@@ -92,10 +92,10 @@ void VirtualPetActivity::renderAlive() const {
 
   // Idle animation: 3-frame cycle (0→1→2→0)
   // Egg wobbles left/center/right; living pets bob up/down/up
-  static const int EGG_WOBBLE[3] = {-2, 0, 2};
+  static const int EGG_WOBBLE[4] = {0, -8, 8, 0};  // indexed by wobbleStep
   static const int BOB[3] = {0, 3, 0};
   if (state.stage == PetStage::EGG) {
-    spriteX += EGG_WOBBLE[animFrame];
+    spriteX += EGG_WOBBLE[wobbleStep <= 3 ? wobbleStep : 0];
   } else {
     spriteY += BOB[animFrame];
   }
@@ -103,13 +103,7 @@ void VirtualPetActivity::renderAlive() const {
   // Egg: the sprite frame is the crack level (0..2), growing with progress
   // toward hatching (days and pages, whichever lags behind).
   uint8_t spriteFrame = animFrame;
-  if (state.stage == PetStage::EGG) {
-    const auto& req = PetConfig::EVOLUTION[0];
-    const uint32_t pDays = req.minDays ? (uint32_t)state.daysAtStage * 100u / req.minDays : 100u;
-    const uint32_t pPages = req.minPages ? (uint32_t)state.totalPagesRead * 100u / req.minPages : 100u;
-    const uint32_t p = pDays < pPages ? pDays : pPages;
-    spriteFrame = p >= 67 ? 2 : (p >= 34 ? 1 : 0);
-  }
+  if (state.stage == PetStage::EGG) spriteFrame = static_cast<uint8_t>(eggCrackLevel());
   PetSpriteRenderer::drawPet(renderer, spriteX, spriteY, state.stage, mood, PET_SCALE,
                               state.evolutionVariant, state.petType, spriteFrame);
 
