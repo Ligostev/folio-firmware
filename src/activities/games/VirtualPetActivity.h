@@ -88,6 +88,10 @@ class VirtualPetActivity final : public Activity {
   unsigned long wobbleStepMs = 0;    // when the current step was shown
   unsigned long nextWobbleMs = 0;    // when the next idle rock starts
   uint32_t wobbleCount = 0;
+  // Idle animation (egg rocking, blinking) stops after this long without
+  // input, so a pet screen left open costs no more than a book page.
+  static constexpr unsigned long IDLE_ANIM_TIMEOUT_MS = 120000;
+  unsigned long lastInputMs = 0;
   int eggCrackLevel() const;         // 0..2 from progress toward hatching
   void startWobble();
   PetAnimIcon actionIcon = PetAnimIcon::NONE;

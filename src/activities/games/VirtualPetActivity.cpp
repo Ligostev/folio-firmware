@@ -26,6 +26,7 @@ void VirtualPetActivity::onEnter() {
   PET_MANAGER.tick();
   PET_MANAGER.save();
   lastAnimMs = millis();
+  lastInputMs = millis();
   requestUpdate();
 }
 
@@ -45,6 +46,7 @@ bool VirtualPetActivity::handleTouch() {
   if (!mappedInput.hasTouch() || mappedInput.wasReleased(MappedInputManager::Button::Back)) return false;
   int tx = 0, ty = 0;
   if (!mappedInput.wasScreenTapped(tx, ty)) return false;
+  lastInputMs = millis();
   const auto& metrics = UITheme::getInstance().getMetrics();
   if (ty < metrics.topPadding + metrics.headerHeight) return false;  // header
 
@@ -225,6 +227,13 @@ void VirtualPetActivity::updateAnimation() {
     requestUpdate();
   }
 
+  if (mappedInput.wasReleased(MappedInputManager::Button::Up) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Down) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    lastInputMs = now;
+  }
+  const bool idle = now - lastInputMs >= IDLE_ANIM_TIMEOUT_MS;
+
   const bool isEgg = PET_MANAGER.exists() && PET_MANAGER.getState().stage == PetStage::EGG &&
                      screenMode == ScreenMode::NORMAL;
   if (isEgg) {
@@ -247,7 +256,7 @@ void VirtualPetActivity::updateAnimation() {
       // Rocks more often as it gets closer to hatching: 30 s, 15 s, 10 s.
       static constexpr unsigned long kInterval[3] = {30000, 15000, 10000};
       if (nextWobbleMs == 0) nextWobbleMs = now + kInterval[eggCrackLevel()];
-      if ((long)(now - nextWobbleMs) >= 0) {
+      if (!idle && (long)(now - nextWobbleMs) >= 0) {
         nextWobbleMs = now + kInterval[eggCrackLevel()];
         startWobble();
       }
@@ -256,7 +265,7 @@ void VirtualPetActivity::updateAnimation() {
   }
 
   // Idle breathing / wobble toggle
-  if (now - lastAnimMs >= ANIM_INTERVAL_MS) {
+  if (!idle && now - lastAnimMs >= ANIM_INTERVAL_MS) {
     lastAnimMs = now;
     animFrame = (animFrame + 1) % 3;
     // Every few idle frames do a half refresh to wipe fast-refresh ghosting.
