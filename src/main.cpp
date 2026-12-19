@@ -20,6 +20,7 @@
 #include <WiFi.h>
 #include <XteinkDetect.h>
 #include <builtinFonts/all.h>
+#include <sys/time.h>
 
 #include <cstring>
 
@@ -33,6 +34,7 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
+#include "pet/PetState.h"
 #ifdef FOLIO_GPIO_PROBE
 #include "activities/util/GpioProbeActivity.h"
 #endif
@@ -446,6 +448,15 @@ void setup() {
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
+  // The ESP system clock starts from zero after every reset; seed it from the
+  // battery-backed RTC so time()/localtime (the pet, stats) match the status bar.
+  {
+    time_t rtcUtc = 0;
+    if (halClock.utcNow(rtcUtc) && rtcUtc >= static_cast<time_t>(PetConfig::MIN_VALID_EPOCH)) {
+      struct timeval tv = {rtcUtc, 0};
+      settimeofday(&tv, nullptr);
+    }
+  }
   RECENT_BOOKS.loadFromFile();
   inklink::privacy::beginBoot(isSilentReboot);
   inklink::privacy::loadBooks();

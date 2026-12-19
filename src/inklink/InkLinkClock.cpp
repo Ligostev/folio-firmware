@@ -2,6 +2,7 @@
 
 #include <HalClock.h>
 #include <Logging.h>
+#include <sys/time.h>
 
 #include <cstdio>
 
@@ -69,6 +70,10 @@ void formatDay(const uint32_t day, char* buf, const size_t bufSize) {
 bool setFromCompanion(const time_t utc, const int tzOffsetMinutes, const bool applyOffset) {
   if (utc < MIN_VALID_EPOCH) return false;
   if (!halClock.setUtc(utc)) return false;
+  {
+    struct timeval tv = {utc, 0};
+    settimeofday(&tv, nullptr);  // time()/localtime follow the synced clock without a reboot
+  }
 
   bool settingsDirty = false;
   if (!SETTINGS.clockHasBeenSynced) {

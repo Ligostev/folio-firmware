@@ -88,17 +88,37 @@ def chicken(baby):
         s.body(ell([4,15,9,22])); s.body(ell([23,15,28,22]))
         s.pix([(12,29),(12,30),(11,31),(13,31),(12,31),(20,29),(20,30),(19,31),(21,31),(20,31)])
     return s
-def cat(baby):
+def tail_shape(pts, w):
+    """A thick smooth curve (Catmull-Rom through pts, width w) for S.body: drawn outlined like the body."""
+    pts=np.array(pts,float); c=[]
+    for i in range(len(pts)-1):
+        p0=pts[max(i-1,0)];p1=pts[i];p2=pts[i+1];p3=pts[min(i+2,len(pts)-1)]
+        for t in np.linspace(0,1,8,endpoint=False):
+            c.append(0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t))
+    c.append(pts[-1])
+    def f(d):
+        for x,y in c: d.ellipse([x-w/2,y-w/2,x+w/2,y+w/2],fill=1)
+    return f
+def cat(baby, tail=True):
     s=S()
     if baby:
+        if tail:  # drawn first so the body covers its root; no tail while sitting in the shell
+            # Side-swept curled tail. A short hidden root meets the rump;
+            # the visible silhouette rises in a rounded arc instead of a straight stem.
+            s.body(poly([(19,28),(22,28),(25,27),(27,25),(30,22),(30,19),
+                         (29,18),(27,18),(26,19),(28,20),(28,22),(25,24),
+                         (23,26),(19,26)]))
         s.body(multi(ell([8,10,24,25]),poly([(9,15),(9,6),(15,11)]),poly([(23,15),(23,6),(17,11)])))
         s.body(ell([11,22,21,31]))
         s.blob(poly([(10,10),(10,8),(12,10)])); s.blob(poly([(22,10),(22,8),(20,10)]))
         s.eye(12,15); s.eye(18,15)
         s.pix([(15,19),(16,19),(15,20) if False else (16,20)])
         s.pix([(5,18),(6,18),(7,18),(5,20),(6,20),(25,18),(26,18),(27,18),(25,20),(26,20)])
-        s.blob(lambda d: d.line([(20,29),(23,30),(25,28),(26,25),(25,23)],fill=1,width=2))  # tail from the body
     else:
+        # A slightly broader side-swept curl for adult cats.
+        s.body(poly([(21,28),(24,28),(27,27),(29,25),(30,22),(30,19),
+                     (29,18),(27,18),(26,19),(28,20),(28,22),(27,24),
+                     (25,26),(21,26)]))
         s.body(multi(ell([6,6,26,22]),poly([(7,12),(7,1),(14,7)]),poly([(25,12),(25,1),(18,7)])))
         s.body(ell([9,19,23,31]))
         s.blob(poly([(8,7),(8,3),(11,6)])); s.blob(poly([(24,7),(24,3),(21,6)]))
@@ -106,7 +126,18 @@ def cat(baby):
         s.blob(poly([(15,15),(17,15),(16,16)]))
         s.pix([(14,17),(15,18),(17,18),(18,17)])
         s.pix([(2,14),(3,14),(4,14),(5,14),(2,17),(3,16),(4,16),(5,16),(27,14),(28,14),(29,14),(30,14),(27,16),(28,16),(29,16),(30,17)])
-        s.blob(lambda d: d.line([(22,29),(25,30),(27,29),(28,27),(29,24),(29,21),(28,19)],fill=1,width=2))  # tail from the body
+        s.pix([(13,31),(14,31),(18,31),(19,31)])
+    # Small, open-top U-shaped front paws on the lower belly.
+    # Keep them as a few 1-bit pixels so they match the original sprite style.
+    paw_pixels = [
+        # Left and right mitten-like paws: stepped outer edge, soft diagonal toe end.
+        (13,25),(13,26),(13,27),(14,28),(15,28),(15,27),
+        (18,27),(18,28),(19,28),(20,27),(20,26),(20,25),
+    ]
+    s.pix(paw_pixels)
+    if baby:
+        # Give the kitten the same two tiny separated hind feet used on older cats.
+        s.px[31, 14:18] = False
         s.pix([(13,31),(14,31),(18,31),(19,31)])
     return s
 def dog(baby):
@@ -207,7 +238,8 @@ def build():
         b=f(True); a=f(False)
         stages=[]
         stages.append(egg_cracks())
-        stages.append([shell(b.px),shell(blink(b)),shell(b.px)])
+        sb = f(True, tail=False) if f is cat else b  # shell stage: body hidden, so no tail
+        stages.append([shell(sb.px),shell(blink(sb)),shell(sb.px)])
         stages.append([b.px,blink(b),b.px])
         stages.append([a.px,blink(a),a.px])
         g=glasses(a); stages.append([g,g & ~a.px | blink(a) & glasses(a), g])

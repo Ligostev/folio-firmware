@@ -522,6 +522,13 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
 }
 
 void KeyboardEntryActivity::loop() {
+  // Back first: a tap on the header arrow is also a screen tap, and the key
+  // handling below returns on any tap before it would reach this check.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    onCancel();
+    return;
+  }
+
   int tx = 0;
   int ty = 0;
 
@@ -705,10 +712,6 @@ void KeyboardEntryActivity::loop() {
     }
     confirmHeld = false;
     confirmLongHandled = false;
-  }
-
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    onCancel();
   }
 
   if (hintVisible && !cursorMode && millis() - hintShowTime > 4000) {

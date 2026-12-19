@@ -2,68 +2,70 @@
 
 #include <HalStorage.h>
 
-#include "PetArt32.h"
-
 #include <cmath>
+
+#include "PetArt32.h"
 #include "fontIds.h"
 
 // Static buffer shared across all sprite loads (saves heap, one-at-a-time use)
-uint8_t PetSpriteRenderer::spriteBuffer[PetSpriteRenderer::SPRITE_BYTES];
+uint8_t PetSpriteRenderer::spriteBuffer[PetSpriteRenderer::SPRITE_BYTES + 1];
 
 // ---- Name helpers -------------------------------------------------------
 
 const char* PetSpriteRenderer::stageName(PetStage stage) {
   switch (stage) {
-    case PetStage::EGG:       return "egg";
-    case PetStage::HATCHLING: return "hatchling";
-    case PetStage::YOUNGSTER: return "youngster";
-    case PetStage::COMPANION: return "companion";
-    case PetStage::ELDER:     return "elder";
-    case PetStage::DEAD:      return "dead";
-    default:                  return "egg";
+    case PetStage::EGG:
+      return "egg";
+    case PetStage::HATCHLING:
+      return "hatchling";
+    case PetStage::YOUNGSTER:
+      return "youngster";
+    case PetStage::COMPANION:
+      return "companion";
+    case PetStage::ELDER:
+      return "elder";
+    case PetStage::DEAD:
+      return "dead";
+    default:
+      return "egg";
   }
 }
 
 const char* PetSpriteRenderer::moodName(PetMood mood) {
   switch (mood) {
-    case PetMood::HAPPY:    return "happy";
-    case PetMood::NEUTRAL:  return "neutral";
-    case PetMood::SAD:      return "sad";
-    case PetMood::SICK:     return "sick";
-    case PetMood::SLEEPING: return "sleeping";
-    case PetMood::DEAD:     return "dead";
+    case PetMood::HAPPY:
+      return "happy";
+    case PetMood::NEUTRAL:
+      return "neutral";
+    case PetMood::SAD:
+      return "sad";
+    case PetMood::SICK:
+      return "sick";
+    case PetMood::SLEEPING:
+      return "sleeping";
+    case PetMood::DEAD:
+      return "dead";
     // Attention moods map to neutral sprite; indicator drawn by caller
-    case PetMood::NEEDY:    return "neutral";
-    case PetMood::REFUSING: return "neutral";
-    default:                return "neutral";
-  }
-}
-
-char PetSpriteRenderer::stageInitial(PetStage stage) {
-  switch (stage) {
-    case PetStage::EGG:       return 'E';
-    case PetStage::HATCHLING: return 'H';
-    case PetStage::YOUNGSTER: return 'Y';
-    case PetStage::COMPANION: return 'C';
-    case PetStage::ELDER:     return 'A';
-    case PetStage::DEAD:      return 'X';
-    default:                  return '?';
+    case PetMood::NEEDY:
+      return "neutral";
+    case PetMood::REFUSING:
+      return "neutral";
+    default:
+      return "neutral";
   }
 }
 
 // ---- File loading -------------------------------------------------------
 
 size_t PetSpriteRenderer::loadSprite(const char* path, size_t expectedBytes) {
-  size_t read = Storage.readFileToBuffer(path, reinterpret_cast<char*>(spriteBuffer),
-                                         SPRITE_BYTES + 1, expectedBytes);
+  size_t read = Storage.readFileToBuffer(path, reinterpret_cast<char*>(spriteBuffer), SPRITE_BYTES + 1, expectedBytes);
   return read;
 }
 
 // ---- Fallback renderer (32x32 pixel art from PetArt32.h) -----------------
 
-void PetSpriteRenderer::drawFallback(GfxRenderer& renderer, int x, int y, int scale,
-                                     PetStage stage, uint8_t variant, uint8_t petType,
-                                     uint8_t animFrame) {
+void PetSpriteRenderer::drawFallback(GfxRenderer& renderer, int x, int y, int scale, PetStage stage, uint8_t variant,
+                                     uint8_t petType, uint8_t animFrame) {
   const int cell = cellSize(scale);
   if (animFrame > 2) animFrame = 0;
   if (petType > 4) petType = 0;
@@ -94,21 +96,24 @@ void PetSpriteRenderer::drawFallback(GfxRenderer& renderer, int x, int y, int sc
 
 // ---- Public API ---------------------------------------------------------
 
-void PetSpriteRenderer::drawPet(GfxRenderer& renderer, int x, int y, PetStage stage,
-                                 PetMood mood, int scale, uint8_t variant, uint8_t petType,
-                                 uint8_t animFrame) {
+void PetSpriteRenderer::drawPet(GfxRenderer& renderer, int x, int y, PetStage stage, PetMood mood, int scale,
+                                uint8_t variant, uint8_t petType, uint8_t animFrame) {
+  // SD card sprites are 48x48 and only used at scale 1; skip the SD lookups otherwise
+  // (two failed file opens per frame made every redraw slower).
+  if (scale != 1) {
+    drawFallback(renderer, x, y, scale, stage, variant, petType, animFrame);
+    return;
+  }
   char path[80];
-  // SD card sprites are 48x48 binary — only used at scale==1, no animFrame
   if (variant > 0) {
-    snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/%s_v%d_%s.bin",
-             stageName(stage), (int)variant, moodName(mood));
+    snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/%s_v%d_%s.bin", stageName(stage), (int)variant,
+             moodName(mood));
     if (loadSprite(path, SPRITE_BYTES) == SPRITE_BYTES && scale == 1) {
       renderer.drawImage(spriteBuffer, x, y, SPRITE_W, SPRITE_H);
       return;
     }
   }
-  snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/%s_%s.bin", stageName(stage),
-           moodName(mood));
+  snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/%s_%s.bin", stageName(stage), moodName(mood));
   if (loadSprite(path, SPRITE_BYTES) == SPRITE_BYTES && scale == 1) {
     renderer.drawImage(spriteBuffer, x, y, SPRITE_W, SPRITE_H);
   } else {
@@ -116,21 +121,20 @@ void PetSpriteRenderer::drawPet(GfxRenderer& renderer, int x, int y, PetStage st
   }
 }
 
-void PetSpriteRenderer::drawMini(GfxRenderer& renderer, int x, int y, PetStage stage,
-                                  PetMood mood, uint8_t variant, uint8_t petType) {
+void PetSpriteRenderer::drawMini(GfxRenderer& renderer, int x, int y, PetStage stage, PetMood mood, uint8_t variant,
+                                 uint8_t petType) {
   char path[88];
   // Try variant-specific mini file first
   if (variant > 0) {
-    snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/mini/%s_v%d_%s.bin",
-             stageName(stage), (int)variant, moodName(mood));
+    snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/mini/%s_v%d_%s.bin", stageName(stage), (int)variant,
+             moodName(mood));
     if (loadSprite(path, MINI_BYTES) == MINI_BYTES) {
       renderer.drawImage(spriteBuffer, x, y, MINI_W, MINI_H);
       return;
     }
   }
   // Default mini SD card path
-  snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/mini/%s_%s.bin", stageName(stage),
-           moodName(mood));
+  snprintf(path, sizeof(path), "/.crosspoint/pet/sprites/mini/%s_%s.bin", stageName(stage), moodName(mood));
   if (loadSprite(path, MINI_BYTES) == MINI_BYTES) {
     renderer.drawImage(spriteBuffer, x, y, MINI_W, MINI_H);
   } else {

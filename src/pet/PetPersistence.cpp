@@ -1,5 +1,3 @@
-#include "PetManager.h"
-
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <HalStorage.h>
@@ -7,6 +5,9 @@
 
 #include <cstring>
 #include <ctime>
+
+#include "PetCareTracker.h"
+#include "PetManager.h"
 
 // --- Persistence ---
 
@@ -31,21 +32,28 @@ bool PetManager::load() {
   }
 
   // Core fields
-  state.stage           = static_cast<PetStage>(doc["stage"] | 0);
-  state.hunger          = doc["hunger"]          | (uint8_t)80;
-  state.happiness       = doc["happiness"]       | (uint8_t)80;
-  state.health          = doc["health"]          | (uint8_t)100;
-  state.birthTime       = doc["birthTime"]       | (uint32_t)0;
-  state.lastTickTime    = doc["lastTickTime"]    | (uint32_t)0;
-  state.totalPagesRead  = doc["totalPagesRead"]  | (uint32_t)0;
-  state.currentStreak   = doc["currentStreak"]   | (uint16_t)0;
-  state.daysAtStage     = doc["daysAtStage"]     | (uint8_t)0;
-  state.hoursIntoDay    = doc["hoursIntoDay"]    | (uint8_t)0;
-  state.daysIntoWeek    = doc["daysIntoWeek"]    | (uint8_t)0;
-  state.retired         = doc["retired"]         | false;
-  state.noAging         = doc["noAging"]         | false;
+  state.stage = static_cast<PetStage>(doc["stage"] | 0);
+  state.hunger = doc["hunger"] | (uint8_t)80;
+  state.happiness = doc["happiness"] | (uint8_t)80;
+  state.health = doc["health"] | (uint8_t)100;
+  state.birthTime = doc["birthTime"] | (uint32_t)0;
+  state.lastTickTime = doc["lastTickTime"] | (uint32_t)0;
+  state.totalPagesRead = doc["totalPagesRead"] | (uint32_t)0;
+  state.currentStreak = doc["currentStreak"] | (uint16_t)0;
+  state.daysAtStage = doc["daysAtStage"] | (uint8_t)0;
+  state.hoursIntoDay = doc["hoursIntoDay"] | (uint8_t)0;
+  state.daysIntoWeek = doc["daysIntoWeek"] | (uint8_t)0;
+  state.retired = doc["retired"] | false;
+  state.noAging = doc["noAging"] | false;
   state.weekStartReadSecs = doc["weekStartReadSecs"] | (uint32_t)0;
-  state.lastReadDay     = doc["lastReadDay"]      | (uint16_t)0;
+  state.lastReadDay = doc["lastReadDay"] | (uint16_t)0;
+  if (state.lastReadDay > 0 && state.lastReadDay <= 366) {
+    // Older saves kept a day-of-year; move it onto the day-number scale.
+    const uint16_t num = getDayNumber(), doy = getDayOfYear();
+    if (num > 0 && doy > 0)
+      state.lastReadDay = static_cast<uint16_t>(
+          num - (doy >= state.lastReadDay ? doy - state.lastReadDay : doy + 365 - state.lastReadDay));
+  }
   state.pageAccumulator = doc["pageAccumulator"] | (uint16_t)0;
   // Customization fields — backward compat: missing = empty name, default type
   const char* petNameStr = doc["petName"] | "";
@@ -54,109 +62,97 @@ bool PetManager::load() {
   state.petType = doc["petType"] | (uint8_t)0;
 
   // Backward compat: infer initialized from birthTime if field missing
-  state.initialized     = doc["initialized"]     | (state.birthTime > 0);
-  state.missionDay      = doc["missionDay"]      | (uint16_t)0;
+  state.initialized = doc["initialized"] | (state.birthTime > 0);
+  state.missionDay = doc["missionDay"] | (uint16_t)0;
   state.missionPagesRead = doc["missionPagesRead"] | (uint8_t)0;
   state.missionPetCount = doc["missionPetCount"] | (uint8_t)0;
 
   // New fields — backward-compat: missing keys use struct defaults
-  state.weight           = doc["weight"]           | (uint8_t)50;
-  state.isSick           = doc["isSick"]           | false;
-  state.sicknessTimer    = doc["sicknessTimer"]    | (uint8_t)0;
-  state.wasteCount       = doc["wasteCount"]       | (uint8_t)0;
-  state.mealsSinceClean  = doc["mealsSinceClean"]  | (uint8_t)0;
-  state.discipline       = doc["discipline"]       | (uint8_t)50;
-  state.attentionCall    = doc["attentionCall"]    | false;
-  state.isFakeCall       = doc["isFakeCall"]       | false;
-  state.currentNeed      = static_cast<PetNeed>(doc["currentNeed"] | (uint8_t)0);
-  state.lastCallTime     = doc["lastCallTime"]     | (uint32_t)0;
-  state.isSleeping       = doc["isSleeping"]       | false;
-  state.lightsOff        = doc["lightsOff"]        | (uint8_t)0;
-  state.totalAge         = doc["totalAge"]         | (uint16_t)0;
-  state.careMistakes     = doc["careMistakes"]     | (uint8_t)0;
-  state.avgCareScore     = doc["avgCareScore"]     | (uint8_t)50;
+  state.weight = doc["weight"] | (uint8_t)50;
+  state.isSick = doc["isSick"] | false;
+  state.sicknessTimer = doc["sicknessTimer"] | (uint8_t)0;
+  state.wasteCount = doc["wasteCount"] | (uint8_t)0;
+  state.mealsSinceClean = doc["mealsSinceClean"] | (uint8_t)0;
+  state.discipline = doc["discipline"] | (uint8_t)50;
+  state.attentionCall = doc["attentionCall"] | false;
+  state.isFakeCall = doc["isFakeCall"] | false;
+  state.currentNeed = static_cast<PetNeed>(doc["currentNeed"] | (uint8_t)0);
+  state.lastCallTime = doc["lastCallTime"] | (uint32_t)0;
+  state.isSleeping = doc["isSleeping"] | false;
+  state.lightsOff = doc["lightsOff"] | (uint8_t)0;
+  state.totalAge = doc["totalAge"] | (uint16_t)0;
+  state.careMistakes = doc["careMistakes"] | (uint8_t)0;
+  state.avgCareScore = doc["avgCareScore"] | (uint8_t)50;
   state.evolutionVariant = doc["evolutionVariant"] | (uint8_t)0;
-  state.booksFinished    = doc["booksFinished"]    | (uint8_t)0;
-  state.streakTier       = doc["streakTier"]       | (uint8_t)0;
+  state.booksFinished = doc["booksFinished"] | (uint8_t)0;
+  state.streakTier = doc["streakTier"] | (uint8_t)0;
 
   // Lazy-eval fields
   state.lastKnownReadSeconds = doc["lastKnownReadSeconds"] | (uint32_t)0;
-  state.lastUpdateTimestamp  = doc["lastUpdateTimestamp"]   | (uint32_t)0;
-
-  // Restore clock if RTC lost time (power cycle) but SD card has a saved timestamp
-  uint32_t savedTime = doc["savedTime"] | (uint32_t)0;
-  if (savedTime > 0) {
-    time_t now = time(nullptr);
-    struct tm check;
-    gmtime_r(&now, &check);
-    if (check.tm_year < 125) {
-      struct timeval tv = {static_cast<time_t>(savedTime), 0};
-      settimeofday(&tv, nullptr);
-      LOG_DBG("PET", "Restored clock from SD: %lu", (unsigned long)savedTime);
-    }
-  }
+  state.lastUpdateTimestamp = doc["lastUpdateTimestamp"] | (uint32_t)0;
 
   loaded = true;
-  LOG_DBG("PET", "Loaded pet: stage=%d hunger=%d happy=%d health=%d",
-          (int)state.stage, state.hunger, state.happiness, state.health);
+  LOG_DBG("PET", "Loaded pet: stage=%d hunger=%d happy=%d health=%d", (int)state.stage, state.hunger, state.happiness,
+          state.health);
   return true;
 }
 
 bool PetManager::save() {
+  // Every care action ends here, so a real call clears as soon as its need is met.
+  PetCareTracker::resolveAttentionCall(state);
   Storage.mkdir(PetConfig::PET_DIR);
 
   JsonDocument doc;
   // Customization
-  doc["petName"]        = state.petName;
-  doc["petType"]        = state.petType;
+  doc["petName"] = state.petName;
+  doc["petType"] = state.petType;
   // Core fields
-  doc["initialized"]    = state.initialized;
-  doc["stage"]          = static_cast<uint8_t>(state.stage);
-  doc["hunger"]         = state.hunger;
-  doc["happiness"]      = state.happiness;
-  doc["health"]         = state.health;
-  doc["birthTime"]      = state.birthTime;
-  doc["lastTickTime"]   = state.lastTickTime;
+  doc["initialized"] = state.initialized;
+  doc["stage"] = static_cast<uint8_t>(state.stage);
+  doc["hunger"] = state.hunger;
+  doc["happiness"] = state.happiness;
+  doc["health"] = state.health;
+  doc["birthTime"] = state.birthTime;
+  doc["lastTickTime"] = state.lastTickTime;
   doc["totalPagesRead"] = state.totalPagesRead;
-  doc["currentStreak"]  = state.currentStreak;
-  doc["daysAtStage"]    = state.daysAtStage;
-  doc["hoursIntoDay"]   = state.hoursIntoDay;
-  doc["daysIntoWeek"]   = state.daysIntoWeek;
-  doc["retired"]        = state.retired;
-  doc["noAging"]        = state.noAging;
+  doc["currentStreak"] = state.currentStreak;
+  doc["daysAtStage"] = state.daysAtStage;
+  doc["hoursIntoDay"] = state.hoursIntoDay;
+  doc["daysIntoWeek"] = state.daysIntoWeek;
+  doc["retired"] = state.retired;
+  doc["noAging"] = state.noAging;
   doc["weekStartReadSecs"] = state.weekStartReadSecs;
-  doc["lastReadDay"]    = state.lastReadDay;
+  doc["lastReadDay"] = state.lastReadDay;
   doc["pageAccumulator"] = state.pageAccumulator;
-  doc["missionDay"]     = state.missionDay;
+  doc["missionDay"] = state.missionDay;
   doc["missionPagesRead"] = state.missionPagesRead;
-  doc["missionPetCount"]  = state.missionPetCount;
+  doc["missionPetCount"] = state.missionPetCount;
 
   // New fields
-  doc["weight"]           = state.weight;
-  doc["isSick"]           = state.isSick;
-  doc["sicknessTimer"]    = state.sicknessTimer;
-  doc["wasteCount"]       = state.wasteCount;
-  doc["mealsSinceClean"]  = state.mealsSinceClean;
-  doc["discipline"]       = state.discipline;
-  doc["attentionCall"]    = state.attentionCall;
-  doc["isFakeCall"]       = state.isFakeCall;
-  doc["currentNeed"]      = static_cast<uint8_t>(state.currentNeed);
-  doc["lastCallTime"]     = state.lastCallTime;
-  doc["isSleeping"]       = state.isSleeping;
-  doc["lightsOff"]        = state.lightsOff;
-  doc["totalAge"]         = state.totalAge;
-  doc["careMistakes"]     = state.careMistakes;
-  doc["avgCareScore"]     = state.avgCareScore;
+  doc["weight"] = state.weight;
+  doc["isSick"] = state.isSick;
+  doc["sicknessTimer"] = state.sicknessTimer;
+  doc["wasteCount"] = state.wasteCount;
+  doc["mealsSinceClean"] = state.mealsSinceClean;
+  doc["discipline"] = state.discipline;
+  doc["attentionCall"] = state.attentionCall;
+  doc["isFakeCall"] = state.isFakeCall;
+  doc["currentNeed"] = static_cast<uint8_t>(state.currentNeed);
+  doc["lastCallTime"] = state.lastCallTime;
+  doc["isSleeping"] = state.isSleeping;
+  doc["lightsOff"] = state.lightsOff;
+  doc["totalAge"] = state.totalAge;
+  doc["careMistakes"] = state.careMistakes;
+  doc["avgCareScore"] = state.avgCareScore;
   doc["evolutionVariant"] = state.evolutionVariant;
-  doc["booksFinished"]    = state.booksFinished;
-  doc["streakTier"]       = state.streakTier;
+  doc["booksFinished"] = state.booksFinished;
+  doc["streakTier"] = state.streakTier;
 
   // Lazy-eval fields
   doc["lastKnownReadSeconds"] = state.lastKnownReadSeconds;
-  doc["lastUpdateTimestamp"]  = state.lastUpdateTimestamp;
+  doc["lastUpdateTimestamp"] = state.lastUpdateTimestamp;
 
   // Persist current timestamp for clock restoration after power cycle
-  doc["savedTime"] = (uint32_t)time(nullptr);
 
   String json;
   serializeJson(doc, json);
@@ -168,4 +164,3 @@ bool PetManager::save() {
   }
   return ok;
 }
-

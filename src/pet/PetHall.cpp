@@ -2,6 +2,7 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -16,9 +17,15 @@ constexpr size_t kBufSize = 1536;  // 12 short lines fit easily
 namespace PetHall {
 
 int load(Entry* out, int max) {
-  static char buf[kBufSize];
   if (!Storage.exists(kPath)) return 0;
-  const size_t n = Storage.readFileToBuffer(kPath, buf, sizeof(buf));
+  // Only while parsing: the hall is opened rarely, no need to keep 1.5 KB in DRAM.
+  auto bufOwner = makeUniqueNoThrow<char[]>(kBufSize);
+  if (!bufOwner) {
+    LOG_ERR("PET", "OOM: hall buffer %u bytes", (unsigned)kBufSize);
+    return 0;
+  }
+  char* buf = bufOwner.get();
+  const size_t n = Storage.readFileToBuffer(kPath, buf, kBufSize);
   if (n == 0) return 0;
   int count = 0;
   char* save = nullptr;
@@ -40,7 +47,12 @@ int load(Entry* out, int max) {
 }
 
 void add(const PetState& s) {
-  Entry old[MAX_ENTRIES];
+  auto oldOwner = makeUniqueNoThrow<Entry[]>(MAX_ENTRIES);  // ~300 B: heap, not the stack
+  if (!oldOwner) {
+    LOG_ERR("PET", "OOM: hall entries");
+    return;
+  }
+  Entry* old = oldOwner.get();
   const int n = load(old, MAX_ENTRIES - 1);
 
   String content;
@@ -56,8 +68,8 @@ void add(const PetState& s) {
            (unsigned)s.totalAge, (unsigned)s.booksFinished);
   content += line;
   for (int i = 0; i < n; i++) {
-    snprintf(line, sizeof(line), "%s\t%u\t%u\t%u\t%u\n", old[i].name, (unsigned)old[i].type,
-             (unsigned)old[i].variant, (unsigned)old[i].ageDays, (unsigned)old[i].books);
+    snprintf(line, sizeof(line), "%s\t%u\t%u\t%u\t%u\n", old[i].name, (unsigned)old[i].type, (unsigned)old[i].variant,
+             (unsigned)old[i].ageDays, (unsigned)old[i].books);
     content += line;
   }
   Storage.ensureDirectoryExists(kDir);

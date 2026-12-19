@@ -3,12 +3,10 @@
 #include <cstdint>
 
 #include "../Activity.h"
-#include "util/ButtonNavigator.h"
 
 // Classic Minesweeper for e-ink. 10x14 grid.
 // D-pad moves cursor. Confirm tap = reveal. Confirm long-press = toggle flag. Back = exit.
 class MinesweeperActivity final : public Activity {
-  ButtonNavigator buttonNavigator;
   static constexpr int COLS = 10;
   static constexpr int ROWS = 14;
   static constexpr int CELL = 32;
@@ -26,9 +24,9 @@ class MinesweeperActivity final : public Activity {
   int revealedCount = 0;
   bool gameOver = false;
   bool won = false;
-  bool firstMove = true;
+  bool firstMove = true;  // mines are placed after the first reveal, so it never hits one
   bool flagMode = false;  // touch: taps place flags instead of revealing
-  void layout(int& gridX, int& gridY) const;  // mines placed after first reveal to avoid instant death
+  void layout(int& gridX, int& gridY) const;
 
   enum class Difficulty : uint8_t { EASY = 0, MEDIUM, HARD };
   Difficulty difficulty = Difficulty::EASY;

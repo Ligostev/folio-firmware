@@ -27,8 +27,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     TRANSPARENT_CUSTOM = 7,
     INKLINK_DASHBOARD = 8,
     INKLINK_QUOTE = 9,
-    // Cycles cover-or-image, dashboard and quote (see sleepRotation).
+    // Cycles cover-or-image, dashboard, quote and pet (see sleepRotation).
     INKLINK_ROTATE = 10,
+    // The virtual pet with its status; falls back to the default screen without a pet.
+    PET = 11,
     SLEEP_SCREEN_MODE_COUNT
   };
   enum SLEEP_ROTATION { ROTATE_EVERY_SLEEP = 0, ROTATE_DAILY = 1, SLEEP_ROTATION_COUNT };

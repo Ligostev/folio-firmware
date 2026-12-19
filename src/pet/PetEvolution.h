@@ -9,14 +9,17 @@
 //   2 = misbehaved (low discipline)
 namespace PetEvolution {
 
-  // Check and apply an evolution transition if requirements are met.
-  // Assigns evolutionVariant at branching stages.
-  void checkEvolution(PetState& state);
+// Check and apply an evolution transition if requirements are met.
+// Assigns evolutionVariant at branching stages.
+void checkEvolution(PetState& state);
 
-  // Returns display name for stage + variant combination.
-  const char* variantStageName(PetStage stage, uint8_t variant);
+// Returns display name for stage + variant combination.
+const char* variantStageName(PetStage stage, uint8_t variant);
 
-  // Returns translated display name for pet type index.
-  const char* typeName(uint8_t type);
+// Returns translated display name for pet type index.
+const char* typeName(uint8_t type);
+
+// How cracked the egg looks, 0..2, from progress toward hatching.
+int eggCrackLevel(const PetState& state);
 
 }  // namespace PetEvolution

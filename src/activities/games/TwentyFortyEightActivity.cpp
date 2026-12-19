@@ -2,9 +2,10 @@
 
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <esp_random.h>
+
 #include <cstdio>
 #include <cstring>
-#include <esp_random.h>
 
 #include "GameScores.h"
 #include "GameTouch.h"
@@ -122,7 +123,7 @@ void TwentyFortyEightActivity::spawnTile() {
 bool TwentyFortyEightActivity::hasMovesLeft() const {
   for (int r = 0; r < SIZE; r++) {
     for (int c = 0; c < SIZE; c++) {
-      if (!grid[r][c]) return true;                              // empty cell
+      if (!grid[r][c]) return true;                                   // empty cell
       if (c + 1 < SIZE && grid[r][c] == grid[r][c + 1]) return true;  // horizontal merge
       if (r + 1 < SIZE && grid[r][c] == grid[r + 1][c]) return true;  // vertical merge
     }
@@ -139,11 +140,7 @@ void TwentyFortyEightActivity::onEnter() {
     GAME_SCORES.loadFromFile();
     scoresLoaded = true;
   }
-  // Persist best score before resetting for a new game
-  if (score > GAME_SCORES.best2048) {
-    GAME_SCORES.best2048 = score;
-    GAME_SCORES.saveToFile();
-  }
+  saveBest();  // before resetting for a new game
   memset(grid, 0, sizeof(grid));
   score = 0;
   gameOver = false;
@@ -152,6 +149,18 @@ void TwentyFortyEightActivity::onEnter() {
   spawnTile();
   spawnTile();
   requestUpdate();
+}
+
+void TwentyFortyEightActivity::saveBest() {
+  if (score > GAME_SCORES.best2048) {
+    GAME_SCORES.best2048 = score;
+    GAME_SCORES.saveToFile();
+  }
+}
+
+void TwentyFortyEightActivity::onExit() {
+  saveBest();
+  Activity::onExit();
 }
 
 void TwentyFortyEightActivity::loop() {
@@ -176,20 +185,32 @@ void TwentyFortyEightActivity::loop() {
   bool moved = false;
   if (mappedInput.hasTouch()) {
     switch (mappedInput.wasSwipe()) {
-      case MappedInputManager::SwipeDir::Left:  moved = slideLeft(); break;
-      case MappedInputManager::SwipeDir::Right: moved = slideRight(); break;
-      case MappedInputManager::SwipeDir::Up:    moved = slideUp(); break;
-      case MappedInputManager::SwipeDir::Down:  moved = slideDown(); break;
-      default: break;
+      case MappedInputManager::SwipeDir::Left:
+        moved = slideLeft();
+        break;
+      case MappedInputManager::SwipeDir::Right:
+        moved = slideRight();
+        break;
+      case MappedInputManager::SwipeDir::Up:
+        moved = slideUp();
+        break;
+      case MappedInputManager::SwipeDir::Down:
+        moved = slideDown();
+        break;
+      default:
+        break;
     }
   }
   if (moved) {
     // handled by touch
-  } else
-  if (mappedInput.wasReleased(MappedInputManager::Button::Left))       moved = slideLeft();
-  else if (mappedInput.wasReleased(MappedInputManager::Button::Right)) moved = slideRight();
-  else if (mappedInput.wasReleased(MappedInputManager::Button::Up))    moved = slideUp();
-  else if (mappedInput.wasReleased(MappedInputManager::Button::Down))  moved = slideDown();
+  } else if (mappedInput.wasReleased(MappedInputManager::Button::Left))
+    moved = slideLeft();
+  else if (mappedInput.wasReleased(MappedInputManager::Button::Right))
+    moved = slideRight();
+  else if (mappedInput.wasReleased(MappedInputManager::Button::Up))
+    moved = slideUp();
+  else if (mappedInput.wasReleased(MappedInputManager::Button::Down))
+    moved = slideDown();
 
   if (moved) {
     spawnTile();
@@ -214,8 +235,7 @@ void TwentyFortyEightActivity::render(RenderLock&&) {
   renderer.clearScreen();
 
   // Header
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
-                 tr(STR_2048));
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_2048));
 
   // Score + best score on one line
   char scoreStr[48];
@@ -288,10 +308,7 @@ void TwentyFortyEightActivity::render(RenderLock&&) {
           renderer.fillRect(tx - 2, ty - 1, textW + 4, lineH + 2, false);
           renderer.drawText(fontId, tx, ty, buf);
         } else {
-          renderer.drawText(fontId,
-                            x + (TILE - textW) / 2,
-                            y + (TILE - lineH) / 2,
-                            buf);
+          renderer.drawText(fontId, x + (TILE - textW) / 2, y + (TILE - lineH) / 2, buf);
         }
       }
     }

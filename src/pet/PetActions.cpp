@@ -1,22 +1,32 @@
-#include "PetManager.h"
-
 #include <Arduino.h>
 #include <I18n.h>
 #include <Logging.h>
+
+#include <cstdio>
+
+#include "PetManager.h"
 
 // User-facing pet action methods.
 // Each returns true if the action succeeded, false if blocked.
 // Sets lastFeedback for UI display after every attempt.
 
 bool PetManager::feedMeal() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
-  if (state.isSleeping) { lastFeedback = tr(STR_PET_BLOCKED_SLEEPING); return false; }
-  if (state.isSick)     { lastFeedback = tr(STR_PET_BLOCKED_SICK); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
+  if (state.isSleeping) {
+    lastFeedback = tr(STR_PET_BLOCKED_SLEEPING);
+    return false;
+  }
+  if (state.isSick) {
+    lastFeedback = tr(STR_PET_BLOCKED_SICK);
+    return false;
+  }
 
   state.hunger = clampAdd(state.hunger, PetConfig::HUNGER_PER_MEAL);
   state.weight = clampAdd(state.weight, PetConfig::WEIGHT_PER_MEAL);
-  if (state.health < PetConfig::MAX_STAT && state.hunger > 0)
-    state.health = clampAdd(state.health, 5);
+  if (state.health < PetConfig::MAX_STAT && state.hunger > 0) state.health = clampAdd(state.health, 5);
 
   state.mealsSinceClean++;
   if (state.mealsSinceClean >= PetConfig::MEALS_UNTIL_WASTE) {
@@ -31,21 +41,39 @@ bool PetManager::feedMeal() {
 }
 
 bool PetManager::feedSnack() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
-  if (state.isSleeping) { lastFeedback = tr(STR_PET_BLOCKED_SLEEPING); return false; }
-  if (state.isSick)     { lastFeedback = tr(STR_PET_BLOCKED_SICK); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
+  if (state.isSleeping) {
+    lastFeedback = tr(STR_PET_BLOCKED_SLEEPING);
+    return false;
+  }
+  if (state.isSick) {
+    lastFeedback = tr(STR_PET_BLOCKED_SICK);
+    return false;
+  }
 
   state.happiness = clampAdd(state.happiness, PetConfig::HAPPINESS_PER_SNACK);
-  state.weight    = clampAdd(state.weight, PetConfig::WEIGHT_PER_SNACK);
+  state.weight = clampAdd(state.weight, PetConfig::WEIGHT_PER_SNACK);
   lastFeedback = tr(STR_PET_FED_SNACK);
   save();
   return true;
 }
 
 bool PetManager::giveMedicine() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
-  if (state.isSleeping) { lastFeedback = tr(STR_PET_BLOCKED_SLEEPING); return false; }
-  if (!state.isSick)    { lastFeedback = tr(STR_PET_NOT_SICK); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
+  if (state.isSleeping) {
+    lastFeedback = tr(STR_PET_BLOCKED_SLEEPING);
+    return false;
+  }
+  if (!state.isSick) {
+    lastFeedback = tr(STR_PET_NOT_SICK);
+    return false;
+  }
 
   state.isSick = false;
   state.sicknessTimer = 0;
@@ -55,19 +83,43 @@ bool PetManager::giveMedicine() {
   return true;
 }
 
+unsigned PetManager::exerciseWaitMin() const {
+  const unsigned long now = millis();
+  if (lastExerciseMs == 0 || now - lastExerciseMs >= PetConfig::EXERCISE_COOLDOWN_MS) return 0;
+  return (PetConfig::EXERCISE_COOLDOWN_MS - (now - lastExerciseMs) + 59999) / 60000;
+}
+
+void PetManager::cupsResult(const bool won) {
+  if (won) state.happiness = clampAdd(state.happiness, 10);
+  lastFeedback = won ? tr(STR_PET_CUPS_WIN_FB) : tr(STR_PET_CUPS_MISS_FB);
+  save();
+}
+
 bool PetManager::exercise() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
-  if (state.isSleeping) { lastFeedback = tr(STR_PET_BLOCKED_SLEEPING); return false; }
-  if (state.isSick)     { lastFeedback = tr(STR_PET_BLOCKED_EXERCISE); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
+  if (state.isSleeping) {
+    lastFeedback = tr(STR_PET_BLOCKED_SLEEPING);
+    return false;
+  }
+  if (state.isSick) {
+    lastFeedback = tr(STR_PET_BLOCKED_EXERCISE);
+    return false;
+  }
 
   unsigned long now = millis();
-  if (now - lastExerciseMs < PetConfig::EXERCISE_COOLDOWN_MS) {
-    lastFeedback = tr(STR_PET_BLOCKED_COOLDOWN);
+  // lastExerciseMs == 0: not played since boot (millis() restarts at 0).
+  if (lastExerciseMs != 0 && now - lastExerciseMs < PetConfig::EXERCISE_COOLDOWN_MS) {
+    const unsigned long leftMin = (PetConfig::EXERCISE_COOLDOWN_MS - (now - lastExerciseMs) + 59999) / 60000;
+    snprintf(feedbackBuf, sizeof(feedbackBuf), tr(STR_PET_PLAY_WAIT_FMT), (unsigned)leftMin);
+    lastFeedback = feedbackBuf;
     return false;
   }
 
   lastExerciseMs = now;
-  state.weight    = clampSub(state.weight, PetConfig::WEIGHT_PER_EXERCISE);
+  state.weight = clampSub(state.weight, PetConfig::WEIGHT_PER_EXERCISE);
   state.happiness = clampAdd(state.happiness, 10);
   lastFeedback = tr(STR_PET_EXERCISED);
   LOG_DBG("PET", "exercise: weight=%d", state.weight);
@@ -76,8 +128,14 @@ bool PetManager::exercise() {
 }
 
 bool PetManager::cleanBathroom() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
-  if (state.wasteCount == 0) { lastFeedback = tr(STR_PET_ALREADY_CLEAN); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
+  if (state.wasteCount == 0) {
+    lastFeedback = tr(STR_PET_ALREADY_CLEAN);
+    return false;
+  }
 
   lastFeedback = tr(STR_PET_CLEANED);
   LOG_DBG("PET", "cleanBathroom: removed %d waste piles", state.wasteCount);
@@ -87,7 +145,10 @@ bool PetManager::cleanBathroom() {
 }
 
 bool PetManager::disciplinePet() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
 
   if (state.attentionCall) {
     if (state.isFakeCall) {
@@ -114,8 +175,14 @@ bool PetManager::disciplinePet() {
 }
 
 bool PetManager::ignoreCry() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
-  if (!state.attentionCall) { lastFeedback = tr(STR_PET_NOTHING_IGNORE); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
+  if (!state.attentionCall) {
+    lastFeedback = tr(STR_PET_NOTHING_IGNORE);
+    return false;
+  }
 
   if (state.isFakeCall) {
     // Ignoring fake cry = good training
@@ -136,10 +203,17 @@ bool PetManager::ignoreCry() {
 }
 
 bool PetManager::toggleLights() {
-  if (!state.exists() || !state.isAlive()) { lastFeedback = tr(STR_PET_NO_PET_ERR); return false; }
+  if (!state.exists() || !state.isAlive()) {
+    lastFeedback = tr(STR_PET_NO_PET_ERR);
+    return false;
+  }
 
   state.lightsOff = state.lightsOff ? 0 : 1;
-  lastFeedback = state.lightsOff ? tr(STR_PET_LIGHTS_OFF) : tr(STR_PET_LIGHTS_ON);
+  // At night lights off means bedtime; in the daytime it is only a nap.
+  if (state.lightsOff)
+    lastFeedback = state.isSleeping ? tr(STR_PET_LIGHTS_OFF) : tr(STR_PET_LIGHTS_NAP);
+  else
+    lastFeedback = tr(STR_PET_LIGHTS_ON);
   save();
   return true;
 }

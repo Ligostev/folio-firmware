@@ -33,6 +33,7 @@
 #include "inklink/PrivacyLock.h"
 #include "inklink/SleepScreens.h"
 #include "inklink/StatsRender.h"
+#include "pet/PetSleepScreen.h"
 
 namespace {
 
@@ -507,7 +508,7 @@ void releaseSdFontCachesForDecode(const GfxRenderer& renderer) {
 
 namespace {
 constexpr uint8_t ROTATION[] = {CrossPointSettings::COVER_CUSTOM, CrossPointSettings::INKLINK_DASHBOARD,
-                                CrossPointSettings::INKLINK_QUOTE};
+                                CrossPointSettings::INKLINK_QUOTE, CrossPointSettings::PET};
 constexpr uint8_t ROTATION_COUNT = sizeof(ROTATION) / sizeof(ROTATION[0]);
 }  // namespace
 
@@ -535,7 +536,11 @@ uint8_t SleepActivity::effectiveMode(const bool fromTimeout) {
   using Mode = CrossPointSettings::SLEEP_SCREEN_MODE;
   namespace privacy = inklink::privacy;
   uint8_t chosen = SETTINGS.sleepScreen;
-  if (chosen == Mode::INKLINK_ROTATE) chosen = ROTATION[APP_STATE.sleepRotateIndex % ROTATION_COUNT];
+  if (chosen == Mode::INKLINK_ROTATE) {
+    chosen = ROTATION[APP_STATE.sleepRotateIndex % ROTATION_COUNT];
+    if (chosen == Mode::PET && !petsleep::available())
+      chosen = ROTATION[(APP_STATE.sleepRotateIndex + 1) % ROTATION_COUNT];
+  }
   uint8_t mode = chosen;
   if (fromTimeout &&
       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT) {
@@ -624,6 +629,12 @@ void SleepActivity::onEnter() {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::INKLINK_DASHBOARD):
       if (inklink::sleep::renderDashboard(renderer)) {
         renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+        return;
+      }
+      return renderDefaultSleepScreen();
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::PET):
+      if (petsleep::render(renderer)) {
+        renderer.displayBuffer(HalDisplay::HALF_REFRESH);  // one clean pass, no multi-flash
         return;
       }
       return renderDefaultSleepScreen();

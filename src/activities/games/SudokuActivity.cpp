@@ -1,13 +1,12 @@
 #include "SudokuActivity.h"
 
-#include "GameTouch.h"
-
 #include <Arduino.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
 
 #include <cstdlib>
 
+#include "GameTouch.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -24,34 +23,46 @@ bool SudokuActivity::isValidPlacement(const uint8_t grid[][SIZE], int row, int c
   return true;
 }
 
-// Recursively fill grid with a valid complete solution using backtracking
-bool SudokuActivity::fillGrid(int pos) {
-  if (pos == SIZE * SIZE) return true;
-  int row = pos / SIZE, col = pos % SIZE;
-
-  // Try digits in random order for variety
-  uint8_t order[SIZE] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
-  for (int i = SIZE - 1; i > 0; i--) {
-    int j = random(0, i + 1);
-    uint8_t tmp = order[i]; order[i] = order[j]; order[j] = tmp;
-  }
-
-  for (int i = 0; i < SIZE; i++) {
-    uint8_t num = order[i];
-    if (isValidPlacement(solution, row, col, num)) {
-      solution[row][col] = num;
-      if (fillGrid(pos + 1)) return true;
-      solution[row][col] = 0;
+// Fill `solution` with a random complete grid: a valid base pattern shuffled by
+// digit, row-within-band, band, column-within-stack and stack. No recursion.
+void SudokuActivity::fillGrid() {
+  uint8_t digits[SIZE], rows[SIZE], cols[SIZE];
+  auto shuffle = [](uint8_t* a, int n) {
+    for (int i = n - 1; i > 0; i--) {
+      const int j = random(0, i + 1);
+      const uint8_t t = a[i];
+      a[i] = a[j];
+      a[j] = t;
     }
+  };
+  for (int i = 0; i < SIZE; i++) digits[i] = i + 1;
+  shuffle(digits, SIZE);
+  // rows/cols: shuffle groups of BOX, then the order inside each group
+  uint8_t groups[BOX] = {0, 1, 2};
+  shuffle(groups, BOX);
+  for (int g = 0; g < BOX; g++) {
+    uint8_t inner[BOX] = {0, 1, 2};
+    shuffle(inner, BOX);
+    for (int k = 0; k < BOX; k++) rows[g * BOX + k] = groups[g] * BOX + inner[k];
   }
-  return false;
+  shuffle(groups, BOX);
+  for (int g = 0; g < BOX; g++) {
+    uint8_t inner[BOX] = {0, 1, 2};
+    shuffle(inner, BOX);
+    for (int k = 0; k < BOX; k++) cols[g * BOX + k] = groups[g] * BOX + inner[k];
+  }
+  for (int r = 0; r < SIZE; r++)
+    for (int c = 0; c < SIZE; c++) {
+      const int br = rows[r], bc = cols[c];
+      solution[r][c] = digits[(BOX * (br % BOX) + br / BOX + bc) % SIZE];
+    }
 }
 
 void SudokuActivity::generatePuzzle() {
   // Generate a complete valid solution
   memset(solution, 0, sizeof(solution));
   randomSeed(millis());
-  fillGrid(0);
+  fillGrid();
 
   // Copy solution to puzzle, then remove cells
   memcpy(puzzle, solution, sizeof(puzzle));
@@ -72,18 +83,32 @@ void SudokuActivity::generatePuzzle() {
   completed = false;
 }
 
+// Any full grid with no repeats is a win: puzzles with removed cells can have
+// more than one solution.
 bool SudokuActivity::checkCompleted() const {
+  uint16_t rowSeen[SIZE] = {}, colSeen[SIZE] = {}, boxSeen[SIZE] = {};
   for (int r = 0; r < SIZE; r++)
-    for (int c = 0; c < SIZE; c++)
-      if (puzzle[r][c] != solution[r][c]) return false;
+    for (int c = 0; c < SIZE; c++) {
+      const uint8_t v = puzzle[r][c];
+      if (v == 0) return false;
+      const uint16_t bit = 1u << v;
+      const int b = (r / BOX) * BOX + c / BOX;
+      if ((rowSeen[r] | colSeen[c] | boxSeen[b]) & bit) return false;
+      rowSeen[r] |= bit;
+      colSeen[c] |= bit;
+      boxSeen[b] |= bit;
+    }
   return true;
 }
 
 const char* SudokuActivity::difficultyLabel() const {
   switch (difficulty) {
-    case Difficulty::EASY:   return tr(STR_SUDOKU_EASY);
-    case Difficulty::MEDIUM: return tr(STR_SUDOKU_MEDIUM);
-    case Difficulty::HARD:   return tr(STR_SUDOKU_HARD);
+    case Difficulty::EASY:
+      return tr(STR_SUDOKU_EASY);
+    case Difficulty::MEDIUM:
+      return tr(STR_SUDOKU_MEDIUM);
+    case Difficulty::HARD:
+      return tr(STR_SUDOKU_HARD);
   }
   return "";
 }

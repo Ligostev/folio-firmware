@@ -26,6 +26,8 @@ class CrossPointState : public PersistableStore<CrossPointState> {
   // INKLINK_ROTATE position, and the day (yyyymmdd) it last moved on.
   uint8_t sleepRotateIndex = 0;
   uint32_t sleepRotateDay = 0;
+  // Sleep screen to restore when the pet's "show on sleep screen" switch is turned off.
+  uint8_t sleepScreenBeforePet = 0;
 
   static const char* getFilePath() { return "/.crosspoint/state.json"; }
   void toJson(JsonDocument& doc) const;

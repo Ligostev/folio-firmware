@@ -24,7 +24,6 @@ bool GameScores::saveToFile() const {
   serialization::writePod(file, mazeBest[0]);
   serialization::writePod(file, mazeBest[1]);
   serialization::writePod(file, mazeBest[2]);
-  file.close();
   return true;
 }
 
@@ -37,13 +36,11 @@ bool GameScores::loadFromFile() {
   serialization::readPod(file, version);
   if (version != SCORES_FILE_VERSION) {
     LOG_ERR("GSC", "Unknown game_scores.bin version %u", version);
-    file.close();
     return false;
   }
   serialization::readPod(file, best2048);
   serialization::readPod(file, mazeBest[0]);
   serialization::readPod(file, mazeBest[1]);
   serialization::readPod(file, mazeBest[2]);
-  file.close();
   return true;
 }

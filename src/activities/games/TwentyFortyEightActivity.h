@@ -24,6 +24,7 @@ class TwentyFortyEightActivity final : public Activity {
   bool slideDown();
 
   void spawnTile();
+  void saveBest();
   bool hasMovesLeft() const;
 
  public:
@@ -31,6 +32,7 @@ class TwentyFortyEightActivity final : public Activity {
       : Activity("2048", renderer, mappedInput) {}
 
   void onEnter() override;
+  void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
 };

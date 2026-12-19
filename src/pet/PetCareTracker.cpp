@@ -5,9 +5,7 @@
 
 namespace {
 
-static inline uint8_t clampSub(uint8_t val, uint8_t amount) {
-  return (val > amount) ? (val - amount) : 0;
-}
+static inline uint8_t clampSub(uint8_t val, uint8_t amount) { return (val > amount) ? (val - amount) : 0; }
 
 static inline uint8_t clampAdd(uint8_t val, uint8_t amount) {
   uint16_t r = static_cast<uint16_t>(val) + amount;
@@ -15,17 +13,30 @@ static inline uint8_t clampAdd(uint8_t val, uint8_t amount) {
 }
 
 // Returns true if the current hour is within the sleep window
-static inline bool isSleepHour(uint8_t hour) {
-  return hour >= PetConfig::SLEEP_HOUR || hour < PetConfig::WAKE_HOUR;
-}
+static inline bool isSleepHour(uint8_t hour) { return hour >= PetConfig::SLEEP_HOUR || hour < PetConfig::WAKE_HOUR; }
 
 // Detect the highest-priority need (NONE if no urgent need)
 static PetNeed detectNeed(const PetState& state) {
-  if (state.isSick)            return PetNeed::SICK;
-  if (state.hunger < 30)       return PetNeed::HUNGRY;
-  if (state.wasteCount > 0)    return PetNeed::DIRTY;
-  if (state.happiness < 30)    return PetNeed::BORED;
+  if (state.isSick) return PetNeed::SICK;
+  if (state.hunger < 30) return PetNeed::HUNGRY;
+  if (state.wasteCount > 0) return PetNeed::DIRTY;
+  if (state.happiness < 30) return PetNeed::BORED;
   return PetNeed::NONE;
+}
+
+static bool needHolds(const PetState& state, PetNeed need) {
+  switch (need) {
+    case PetNeed::SICK:
+      return state.isSick;
+    case PetNeed::HUNGRY:
+      return state.hunger < 30;
+    case PetNeed::DIRTY:
+      return state.wasteCount > 0;
+    case PetNeed::BORED:
+      return state.happiness < 30;
+    default:
+      return false;
+  }
 }
 
 }  // namespace
@@ -53,11 +64,19 @@ void checkCareMistakes(PetState& state, uint32_t elapsedHours) {
 }
 
 void generateAttentionCall(PetState& state, uint32_t nowSec) {
+  // A whim turns into a real call once a real need appears.
+  if (state.attentionCall && state.isFakeCall) {
+    const PetNeed need = detectNeed(state);
+    if (need != PetNeed::NONE) {
+      state.isFakeCall = false;
+      state.currentNeed = need;
+    }
+  }
   // Don't generate if: already calling, sleeping, or too soon since last call
   if (state.attentionCall) return;
   if (state.isSleeping) return;
-  if (nowSec > 0 && state.lastCallTime > 0 &&
-      (nowSec - state.lastCallTime) < PetConfig::ATTENTION_CALL_INTERVAL_SEC) return;
+  if (nowSec > 0 && state.lastCallTime > 0 && (nowSec - state.lastCallTime) < PetConfig::ATTENTION_CALL_INTERVAL_SEC)
+    return;
 
   // Check for a real need first
   PetNeed need = detectNeed(state);
@@ -78,6 +97,19 @@ void generateAttentionCall(PetState& state, uint32_t nowSec) {
   LOG_DBG("PET", "Attention call: fake=%d need=%d", state.isFakeCall, (int)state.currentNeed);
 }
 
+bool resolveAttentionCall(PetState& state) {
+  if (!state.attentionCall || state.isFakeCall || needHolds(state, state.currentNeed)) return false;
+  // The need it called for is met. Another one still open keeps the call going.
+  const PetNeed next = detectNeed(state);
+  if (next != PetNeed::NONE) {
+    state.currentNeed = next;
+    return false;
+  }
+  state.attentionCall = false;
+  state.currentNeed = PetNeed::NONE;
+  return true;
+}
+
 void expireAttentionCall(PetState& state, uint32_t nowSec) {
   if (!state.attentionCall) return;
   if (state.lastCallTime == 0) return;
@@ -85,6 +117,8 @@ void expireAttentionCall(PetState& state, uint32_t nowSec) {
 
   uint32_t elapsed = nowSec - state.lastCallTime;
   if (elapsed < PetConfig::ATTENTION_CALL_EXPIRE_SEC) return;
+
+  if (resolveAttentionCall(state)) return;  // the need was met in time
 
   // Call expired — treat as ignored
   if (!state.isFakeCall) {

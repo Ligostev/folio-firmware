@@ -4,27 +4,31 @@
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 
+#include <cstdio>
 #include <cstring>
 
-#include "components/UITheme.h"
-
-#include "activities/util/KeyboardEntryActivity.h"
-#include "pet/PetManager.h"
-#include "pet/PetState.h"
-#include "pet/PetReadingStatsShim.h"
+#include "CrossPointSettings.h"
+#include "CrossPointState.h"
 #include "GameTouch.h"
-#include "pet/PetSpriteRenderer.h"
+#include "activities/util/KeyboardEntryActivity.h"
+#include "components/UITheme.h"
 #include "pet/PetEvolution.h"
+#include "pet/PetManager.h"
+#include "pet/PetReadingStatsShim.h"
+#include "pet/PetSpriteRenderer.h"
+#include "pet/PetState.h"
 
 // ---- Lifecycle ----------------------------------------------------------
 
 void VirtualPetActivity::onEnter() {
   Activity::onEnter();
   PET_MANAGER.load();
+  PET_MANAGER.setFeedback(nullptr);  // fresh visit: show the reading greeting or the growth hint
   PET_MANAGER.syncFromReadingStats();
-  PET_MANAGER.tick();
-  PET_MANAGER.save();
+  PET_MANAGER.tick();  // saves if anything changed; sync saved the rest
   lastAnimMs = millis();
   lastInputMs = millis();
   requestUpdate();
@@ -67,17 +71,20 @@ bool VirtualPetActivity::handleTouch() {
   }
 
   if (screenMode == ScreenMode::MORE) {
-    const int i = gametouch::hitChoices(renderer, tx, ty, 2);
-    if (i == 0) {
-      screenMode = ScreenMode::HALL;
-      requestUpdate();
-    } else if (i == 1) {
-      PET_MANAGER.setNoAging(!PET_MANAGER.getState().noAging);
-      requestUpdate();
-    }
+    const int i = gametouch::hitChoices(renderer, tx, ty, MORE_COUNT);
+    if (i == 0) screenMode = ScreenMode::HALL;
+    if (i == 1) screenMode = ScreenMode::ACHIEVE;
+    if (i == 2) screenMode = ScreenMode::DIARY;
+    if (i == 3) PET_MANAGER.setNoAging(!PET_MANAGER.getState().noAging);
+    if (i == 4) toggleSleepScreen();
+    if (i >= 0) requestUpdate();
     return true;
   }
-  if (screenMode == ScreenMode::HALL) return true;  // read-only list; Back leaves
+  if (screenMode == ScreenMode::CUPS) return handleCupsTouch(tx, ty);
+  // Read-only pages; Back leaves.
+  if (screenMode == ScreenMode::HALL || screenMode == ScreenMode::ACHIEVE || screenMode == ScreenMode::DIARY) {
+    return true;
+  }
 
   if (!PET_MANAGER.exists() || !PET_MANAGER.isAlive()) {
     const int b = gametouch::hitBar(renderer, tx, ty, 2);
@@ -99,6 +106,9 @@ bool VirtualPetActivity::handleTouch() {
         actionMenu.select(static_cast<int>(PetAction::PET_PET));
         executeSelectedAction();
         requestUpdate();
+      } else if (const char* why = unavailableReason(PetAction::PET_PET)) {
+        PET_MANAGER.setFeedback(why);  // e.g. asleep: say so instead of ignoring the tap
+        requestUpdate();
       }
       return true;
     }
@@ -111,7 +121,15 @@ bool VirtualPetActivity::handleTouch() {
     return true;
   }
   if (idx >= 0) {
-    if (!actionMenu.isActionAvailable(static_cast<PetAction>(idx), PET_MANAGER.getState())) return true;
+    if (!actionMenu.isActionAvailable(static_cast<PetAction>(idx), PET_MANAGER.getState())) {
+      // Say why the button is greyed out instead of ignoring the tap.
+      const char* why = unavailableReason(static_cast<PetAction>(idx));
+      if (why) {
+        PET_MANAGER.setFeedback(why);
+        requestUpdate();
+      }
+      return true;
+    }
     actionMenu.select(idx);
     executeSelectedAction();
     requestUpdate();
@@ -120,6 +138,19 @@ bool VirtualPetActivity::handleTouch() {
 }
 
 void VirtualPetActivity::loop() {
+  // Layout fields are written by render() on the render task; hold its lock
+  // while input reads them and changes the pet.
+  RenderLock lock(*this);
+  // While the screen stays open, keep sleep and calls in step with the clock.
+  if (millis() - lastClockCheckMs >= CLOCK_CHECK_MS) {
+    lastClockCheckMs = millis();
+    auto& pm = PET_MANAGER;
+    const bool wasSleeping = pm.getState().isSleeping, wasCalling = pm.getState().attentionCall;
+    pm.tick();
+    if (screenMode == ScreenMode::NORMAL &&
+        (pm.getState().isSleeping != wasSleeping || pm.getState().attentionCall != wasCalling))
+      requestUpdate();
+  }
   if (secondPassPending) {
     secondPassPending = false;
     requestUpdate();  // pass 2 of a pet switch: draw the new pet
@@ -128,13 +159,20 @@ void VirtualPetActivity::loop() {
     updateAnimation();
     return;
   }
-  if (screenMode == ScreenMode::MORE || screenMode == ScreenMode::HALL) {
+  if (screenMode == ScreenMode::CUPS) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) leaveCups();
+    idleRefresh();
+    return;
+  }
+  if (screenMode == ScreenMode::MORE || screenMode == ScreenMode::HALL || screenMode == ScreenMode::ACHIEVE ||
+      screenMode == ScreenMode::DIARY) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-      // Hall opened from "More" goes back there; otherwise to the pet.
-      const bool fromMore = screenMode == ScreenMode::HALL && PET_MANAGER.exists() && PET_MANAGER.isAlive();
+      // Pages opened from "More" go back there; "More" itself and the hall without a pet go to the pet.
+      const bool fromMore = screenMode != ScreenMode::MORE && PET_MANAGER.exists() && PET_MANAGER.isAlive();
       screenMode = fromMore ? ScreenMode::MORE : ScreenMode::NORMAL;
       requestUpdate();
     }
+    idleRefresh();
     return;
   }
   // Type selection mode: handle Up/Down/Confirm/Back inline
@@ -195,28 +233,206 @@ void VirtualPetActivity::loop() {
 
 void VirtualPetActivity::executeSelectedAction() {
   const PetAction action = actionMenu.getSelected();
+  auto& pm = PET_MANAGER;
+  // Icon and reaction only when the action really happened.
   switch (action) {
-    case PetAction::FEED_MEAL:     PET_MANAGER.feedMeal();      triggerActionIcon(PetAnimIcon::FOOD);     break;
-    case PetAction::FEED_SNACK:    PET_MANAGER.feedSnack();     triggerActionIcon(PetAnimIcon::SNACK);    break;
-    case PetAction::MEDICINE:      PET_MANAGER.giveMedicine();  triggerActionIcon(PetAnimIcon::MEDICINE); break;
-    case PetAction::EXERCISE:      PET_MANAGER.exercise();      triggerActionIcon(PetAnimIcon::EXERCISE); break;
-    case PetAction::CLEAN:         PET_MANAGER.cleanBathroom(); triggerActionIcon(PetAnimIcon::CLEAN);    break;
-    case PetAction::SCOLD:         PET_MANAGER.disciplinePet(); triggerActionIcon(PetAnimIcon::SCOLD);    break;
-    case PetAction::IGNORE_CRY:    PET_MANAGER.ignoreCry();     break;
-    case PetAction::TOGGLE_LIGHTS: PET_MANAGER.toggleLights();  triggerActionIcon(PetAnimIcon::SLEEP);    break;
-    case PetAction::PET_PET:
-      PET_MANAGER.pet();
-      triggerActionIcon(PetAnimIcon::HEART);
-      // Don't restart a rock that is already running (rapid pats).
-      if (PET_MANAGER.getState().stage == PetStage::EGG && wobbleStep == 0) startWobble();
+    case PetAction::FEED_MEAL:
+      if (pm.feedMeal()) {
+        triggerActionIcon(PetAnimIcon::FOOD);
+        startReaction(React::DIP);
+      }
       break;
-    case PetAction::RENAME:        startRenameFlow();           return;
-    case PetAction::CHANGE_TYPE:   startTypeSelectForChange();  return;
-    default: break;
+    case PetAction::FEED_SNACK:
+      if (pm.feedSnack()) {
+        triggerActionIcon(PetAnimIcon::SNACK);
+        startReaction(React::HOP);
+      }
+      break;
+    case PetAction::MEDICINE:
+      if (pm.giveMedicine()) {
+        triggerActionIcon(PetAnimIcon::MEDICINE);
+        startReaction(React::SQUINT);
+      }
+      break;
+    case PetAction::EXERCISE: {
+      const auto& st = pm.getState();
+      // Can't play now: exercise() explains why (asleep, sick, minutes to wait).
+      if (st.isSleeping || st.isSick || pm.exerciseWaitMin() > 0) {
+        pm.exercise();
+      } else {
+        startCups();
+      }
+      break;
+    }
+    case PetAction::CLEAN:
+      if (pm.cleanBathroom()) {
+        triggerActionIcon(PetAnimIcon::CLEAN);
+        startReaction(React::HOP);
+      }
+      break;
+    case PetAction::SCOLD:
+      if (pm.disciplinePet()) {
+        triggerActionIcon(PetAnimIcon::SCOLD);
+        startReaction(React::SHAKE);
+      }
+      break;
+    case PetAction::IGNORE_CRY:
+      pm.ignoreCry();
+      break;
+    case PetAction::TOGGLE_LIGHTS:
+      if (pm.toggleLights()) triggerActionIcon(PetAnimIcon::SLEEP);
+      break;
+    case PetAction::PET_PET:
+      if (pm.pet()) {
+        triggerActionIcon(PetAnimIcon::HEART);
+        // Don't restart a rock that is already running (rapid pats).
+        if (pm.getState().stage == PetStage::EGG) {
+          if (wobbleStep == 0) startWobble();
+        } else {
+          startReaction(React::SQUINT);
+        }
+      }
+      break;
+    case PetAction::RENAME:
+      startRenameFlow();
+      return;
+    case PetAction::CHANGE_TYPE:
+      startTypeSelectForChange();
+      return;
+    default:
+      break;
+  }
+}
+
+void VirtualPetActivity::startReaction(React kind) { react = kind; }
+
+// ---- Cups mini-game ------------------------------------------------------
+
+int VirtualPetActivity::cupTop() const { return renderer.getScreenHeight() / 2 + 70; }  // below the pet
+
+int VirtualPetActivity::cupX(const int i) const {
+  const int total = 3 * CUP_W + 2 * CUP_GAP;
+  return (renderer.getScreenWidth() - total) / 2 + i * (CUP_W + CUP_GAP);
+}
+
+void VirtualPetActivity::startCups() {
+  screenMode = ScreenMode::CUPS;
+  cupBall = static_cast<int8_t>(random(3));
+  cupPick = -1;
+  requestUpdate();
+}
+
+bool VirtualPetActivity::handleCupsTouch(const int x, const int y) {
+  const int b = gametouch::hitBar(renderer, x, y, 2);
+  if (b == 0) {  // another round (just for fun after the first)
+    cupBall = static_cast<int8_t>(random(3));
+    cupPick = -1;
+    requestUpdate();
+    return true;
+  }
+  if (b == 1) {
+    leaveCups();
+    return true;
+  }
+  if (cupPick >= 0) return true;
+  if (y < cupTop() - CUP_LIFT || y > cupTop() + CUP_H + 20) return true;
+  for (int i = 0; i < 3; i++) {
+    if (x >= cupX(i) - CUP_GAP / 2 && x < cupX(i) + CUP_W + CUP_GAP / 2) {
+      cupPick = static_cast<int8_t>(i);
+      if (!cupsScored) {
+        // The first guess is this hour's play: the usual exercise, plus joy for a hit.
+        cupsScored = true;
+        if (PET_MANAGER.exercise()) PET_MANAGER.cupsResult(cupPick == cupBall);
+      }
+      requestUpdate();
+      break;
+    }
+  }
+  return true;
+}
+
+void VirtualPetActivity::leaveCups() {
+  screenMode = ScreenMode::NORMAL;
+  if (cupsScored) {
+    triggerActionIcon(PetAnimIcon::EXERCISE);
+    startReaction(React::HOP);
+  }
+  cupsScored = false;
+  requestUpdate();
+}
+
+const char* VirtualPetActivity::unavailableReason(PetAction action) const {
+  const auto& st = PET_MANAGER.getState();
+  if (st.stage == PetStage::EGG) return tr(STR_PET_WHY_EGG);
+  switch (action) {
+    case PetAction::FEED_MEAL:
+    case PetAction::FEED_SNACK:
+      return st.isSleeping ? tr(STR_PET_BLOCKED_SLEEPING) : tr(STR_PET_BLOCKED_SICK);
+    case PetAction::EXERCISE:
+      return st.isSleeping ? tr(STR_PET_BLOCKED_SLEEPING) : tr(STR_PET_BLOCKED_EXERCISE);
+    case PetAction::MEDICINE:
+      return st.isSleeping ? tr(STR_PET_BLOCKED_SLEEPING) : tr(STR_PET_WHY_HEALTHY);
+    case PetAction::CLEAN:
+      return tr(STR_PET_ALREADY_CLEAN);
+    case PetAction::SCOLD:
+    case PetAction::IGNORE_CRY:
+      return tr(STR_PET_WHY_NO_CALL);
+    case PetAction::PET_PET:
+      return tr(STR_PET_BLOCKED_SLEEPING);
+    default:
+      return nullptr;
+  }
+}
+
+// What is still missing for the next stage, e.g. "До взросления: 2 дн и 45 мин чтения".
+void VirtualPetActivity::growthHint(char* buf, size_t len) const {
+  buf[0] = '\0';
+  const auto& st = PET_MANAGER.getState();
+  const uint8_t idx = static_cast<uint8_t>(st.stage);
+  if (st.stage == PetStage::EGG || idx >= static_cast<uint8_t>(PetStage::ELDER)) return;
+  const auto& req = PetConfig::EVOLUTION[idx];
+  const uint32_t needH = static_cast<uint32_t>(req.minDays) * 24u;
+  const uint32_t haveH = static_cast<uint32_t>(st.daysAtStage) * 24u + st.hoursIntoDay;
+  const uint32_t daysLeft = haveH >= needH ? 0 : (needH - haveH + 23u) / 24u;
+  const uint32_t pagesLeft = st.totalPagesRead >= req.minPages ? 0 : req.minPages - st.totalPagesRead;
+  const uint32_t minLeft = (pagesLeft * 90u + 59u) / 60u;
+  if (daysLeft && minLeft) {
+    snprintf(buf, len, tr(STR_PET_GROW_BOTH_FMT), (unsigned)daysLeft, (unsigned)minLeft);
+  } else if (daysLeft) {
+    snprintf(buf, len, tr(STR_PET_GROW_DAYS_FMT), (unsigned)daysLeft);
+  } else if (minLeft) {
+    snprintf(buf, len, tr(STR_PET_GROW_READ_FMT), (unsigned)minLeft);
+  } else if (st.hunger < req.minAvgHunger) {
+    snprintf(buf, len, "%s", tr(STR_PET_GROW_FEED));
+  } else if (idx == 3 && (st.currentStreak < 7 || st.booksFinished < 1)) {
+    snprintf(buf, len, "%s", tr(STR_PET_GROW_STREAK));
+  } else {
+    snprintf(buf, len, "%s", tr(STR_PET_GROW_SOON));
   }
 }
 
 // ---- Animation helpers (render methods in VirtualPetActivityRender.cpp) ----
+
+// Fast refreshes fade the panel: once input stops, and every IDLE_REFRESH_MS
+// after, redraw with a deep (half) refresh. Returns true when one was requested.
+bool VirtualPetActivity::idleRefresh() {
+  const unsigned long now = millis();
+  if (mappedInput.wasReleased(MappedInputManager::Button::Up) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Down) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    lastInputMs = now;
+  }
+  if (now - lastInputMs < IDLE_ANIM_TIMEOUT_MS) {
+    idleRefreshed = false;
+    return false;
+  }
+  if (idleRefreshed && now - lastIdleRefreshMs < IDLE_REFRESH_MS) return false;
+  idleRefreshed = true;
+  lastIdleRefreshMs = now;
+  renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+  requestUpdate();
+  return true;
+}
 
 void VirtualPetActivity::updateAnimation() {
   const unsigned long now = millis();
@@ -224,18 +440,15 @@ void VirtualPetActivity::updateAnimation() {
   // Action icon expiry
   if (actionIcon != PetAnimIcon::NONE && now >= actionIconEndMs) {
     actionIcon = PetAnimIcon::NONE;
+    react = React::NONE;  // back to the normal pose in the same refresh
     requestUpdate();
   }
 
-  if (mappedInput.wasReleased(MappedInputManager::Button::Up) ||
-      mappedInput.wasReleased(MappedInputManager::Button::Down) ||
-      mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    lastInputMs = now;
-  }
+  if (idleRefresh()) return;
   const bool idle = now - lastInputMs >= IDLE_ANIM_TIMEOUT_MS;
 
-  const bool isEgg = PET_MANAGER.exists() && PET_MANAGER.getState().stage == PetStage::EGG &&
-                     screenMode == ScreenMode::NORMAL;
+  const bool isEgg =
+      PET_MANAGER.exists() && PET_MANAGER.getState().stage == PetStage::EGG && screenMode == ScreenMode::NORMAL;
   if (isEgg) {
     if (wobbleStep != 0) {
       // Next tilt only once the current one was really drawn: e-ink refresh is
@@ -274,14 +487,23 @@ void VirtualPetActivity::updateAnimation() {
   }
 }
 
-int VirtualPetActivity::eggCrackLevel() const {
-  const auto& state = PET_MANAGER.getState();
-  const auto& req = PetConfig::EVOLUTION[0];
-  const uint32_t pDays = req.minDays ? (uint32_t)state.daysAtStage * 100u / req.minDays : 100u;
-  const uint32_t pPages = req.minPages ? (uint32_t)state.totalPagesRead * 100u / req.minPages : 100u;
-  const uint32_t p = pDays < pPages ? pDays : pPages;
-  return p >= 67 ? 2 : (p >= 34 ? 1 : 0);
+// The switch swaps the device sleep screen to the pet and back to whatever was chosen before.
+void VirtualPetActivity::toggleSleepScreen() {
+  if (SETTINGS.sleepScreen == CrossPointSettings::PET) {
+    uint8_t prev = APP_STATE.sleepScreenBeforePet;
+    if (prev >= CrossPointSettings::SLEEP_SCREEN_MODE_COUNT || prev == CrossPointSettings::PET) {
+      prev = CrossPointSettings::DARK;
+    }
+    SETTINGS.sleepScreen = prev;
+  } else {
+    APP_STATE.sleepScreenBeforePet = SETTINGS.sleepScreen;
+    SETTINGS.sleepScreen = CrossPointSettings::PET;
+    APP_STATE.saveToFile();
+  }
+  SETTINGS.saveToFile();
 }
+
+int VirtualPetActivity::eggCrackLevel() const { return PetEvolution::eggCrackLevel(PET_MANAGER.getState()); }
 
 void VirtualPetActivity::startWobble() {
   wobbleStep = 1;
@@ -295,44 +517,48 @@ void VirtualPetActivity::triggerActionIcon(PetAnimIcon icon) {
   actionIconEndMs = millis() + ACTION_ICON_DURATION_MS;
 }
 
-bool VirtualPetActivity::animActive() const {
-  return actionIcon != PetAnimIcon::NONE;
-}
+bool VirtualPetActivity::animActive() const { return actionIcon != PetAnimIcon::NONE; }
 
 // ---- Hatch / rename / type-change flow ------------------------------------
 
 void VirtualPetActivity::startHatchFlow() {
   // Step 1: ask for a name via keyboard
   const char* currentName = PET_MANAGER.exists() ? PET_MANAGER.getState().petName : "";
-  startActivityForResult(
-      std::make_unique<KeyboardEntryActivity>(renderer, mappedInput,
-                                              tr(STR_PET_ENTER_NAME), currentName, 19, InputType::Text),
-      [this](const ActivityResult& result) {
-        if (!result.isCancelled) {
-          auto text = std::get<KeyboardResult>(result.data).text;
-          strncpy(pendingName, text.c_str(), sizeof(pendingName) - 1);
-          pendingName[sizeof(pendingName) - 1] = '\0';
-        } else {
-          pendingName[0] = '\0';
-        }
-        // Step 2: show type selection
-        startTypeSelectForHatch();
-      });
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PET_ENTER_NAME), currentName,
+                                                           19, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PET", "OOM: KeyboardEntryActivity");
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (!result.isCancelled) {
+      auto text = std::get<KeyboardResult>(result.data).text;
+      strncpy(pendingName, text.c_str(), sizeof(pendingName) - 1);
+      pendingName[sizeof(pendingName) - 1] = '\0';
+    } else {
+      pendingName[0] = '\0';
+    }
+    // Step 2: show type selection
+    startTypeSelectForHatch();
+  });
 }
 
 void VirtualPetActivity::startRenameFlow() {
   const char* currentName = PET_MANAGER.getState().petName;
-  startActivityForResult(
-      std::make_unique<KeyboardEntryActivity>(renderer, mappedInput,
-                                              tr(STR_PET_ENTER_NAME), currentName, 19, InputType::Text),
-      [this](const ActivityResult& result) {
-        if (!result.isCancelled) {
-          auto text = std::get<KeyboardResult>(result.data).text;
-          PET_MANAGER.renamePet(text.c_str());
-        }
-        screenMode = ScreenMode::NORMAL;
-        requestUpdate();
-      });
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PET_ENTER_NAME), currentName,
+                                                           19, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PET", "OOM: KeyboardEntryActivity");
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (!result.isCancelled) {
+      auto text = std::get<KeyboardResult>(result.data).text;
+      PET_MANAGER.renamePet(text.c_str());
+    }
+    screenMode = ScreenMode::NORMAL;
+    requestUpdate();
+  });
 }
 
 void VirtualPetActivity::startTypeSelectForHatch() {

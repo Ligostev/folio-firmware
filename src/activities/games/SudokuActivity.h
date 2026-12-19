@@ -3,19 +3,17 @@
 #include <cstdint>
 
 #include "../Activity.h"
-#include "util/ButtonNavigator.h"
 
 // Classic 9x9 Sudoku puzzle game for e-ink.
 // D-pad moves cursor. Confirm cycles number (0-9). Back = exit.
 class SudokuActivity final : public Activity {
-  ButtonNavigator buttonNavigator;
   static constexpr int SIZE = 9;
   static constexpr int BOX = 3;
 
   // Puzzle state
-  uint8_t puzzle[SIZE][SIZE];   // current grid (0 = empty)
-  uint8_t solution[SIZE][SIZE]; // full solution
-  bool fixed[SIZE][SIZE];       // true = given clue (not editable)
+  uint8_t puzzle[SIZE][SIZE];    // current grid (0 = empty)
+  uint8_t solution[SIZE][SIZE];  // full solution
+  bool fixed[SIZE][SIZE];        // true = given clue (not editable)
 
   int cursorRow = 0;
   int cursorCol = 0;
@@ -30,7 +28,7 @@ class SudokuActivity final : public Activity {
 
   // Puzzle generation
   void generatePuzzle();
-  bool fillGrid(int pos);
+  void fillGrid();
   bool isValidPlacement(const uint8_t grid[][SIZE], int row, int col, uint8_t num) const;
   bool checkCompleted() const;
   const char* difficultyLabel() const;

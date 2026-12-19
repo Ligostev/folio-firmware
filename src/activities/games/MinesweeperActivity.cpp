@@ -1,13 +1,12 @@
 #include "MinesweeperActivity.h"
 
-#include "GameTouch.h"
-
 #include <Arduino.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
 
 #include <cstdlib>
 
+#include "GameTouch.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -53,32 +52,44 @@ void MinesweeperActivity::reveal(int row, int col) {
   if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return;
   if (state[row][col] != CellState::HIDDEN) return;
 
+  // Flood-fill empty cells with an explicit stack; each cell is pushed once,
+  // when it turns REVEALED, so ROWS*COLS entries always suffice.
+  uint8_t stack[ROWS * COLS];
+  int top = 0;
   state[row][col] = CellState::REVEALED;
   revealedCount++;
-
-  // Flood-fill for empty cells (0 adjacent mines)
-  if (grid[row][col] == 0) {
+  stack[top++] = row * COLS + col;
+  while (top > 0) {
+    const int idx = stack[--top];
+    const int r = idx / COLS, c = idx % COLS;
+    if (grid[r][c] != 0) continue;
     for (int dr = -1; dr <= 1; dr++)
-      for (int dc = -1; dc <= 1; dc++)
-        reveal(row + dr, col + dc);
+      for (int dc = -1; dc <= 1; dc++) {
+        const int nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+        if (state[nr][nc] != CellState::HIDDEN) continue;
+        state[nr][nc] = CellState::REVEALED;
+        revealedCount++;
+        stack[top++] = nr * COLS + nc;
+      }
   }
 }
 
 void MinesweeperActivity::revealAll() {
   for (int r = 0; r < ROWS; r++)
-    for (int c = 0; c < COLS; c++)
-      state[r][c] = CellState::REVEALED;
+    for (int c = 0; c < COLS; c++) state[r][c] = CellState::REVEALED;
 }
 
-bool MinesweeperActivity::checkWin() const {
-  return revealedCount == (ROWS * COLS - mineCount);
-}
+bool MinesweeperActivity::checkWin() const { return revealedCount == (ROWS * COLS - mineCount); }
 
 const char* MinesweeperActivity::difficultyLabel() const {
   switch (difficulty) {
-    case Difficulty::EASY:   return tr(STR_MINES_EASY);
-    case Difficulty::MEDIUM: return tr(STR_MINES_MEDIUM);
-    case Difficulty::HARD:   return tr(STR_MINES_HARD);
+    case Difficulty::EASY:
+      return tr(STR_MINES_EASY);
+    case Difficulty::MEDIUM:
+      return tr(STR_MINES_MEDIUM);
+    case Difficulty::HARD:
+      return tr(STR_MINES_HARD);
   }
   return "";
 }
@@ -88,8 +99,7 @@ void MinesweeperActivity::onEnter() {
   mineCount = MINE_COUNTS[(int)difficulty];
   memset(grid, 0, sizeof(grid));
   for (int r = 0; r < ROWS; r++)
-    for (int c = 0; c < COLS; c++)
-      state[r][c] = CellState::HIDDEN;
+    for (int c = 0; c < COLS; c++) state[r][c] = CellState::HIDDEN;
   cursorRow = ROWS / 2;
   cursorCol = COLS / 2;
   flagCount = 0;
@@ -222,7 +232,10 @@ void MinesweeperActivity::loop() {
           gameOver = true;
         } else {
           reveal(cursorRow, cursorCol);
-          if (checkWin()) { won = true; revealAll(); }
+          if (checkWin()) {
+            won = true;
+            revealAll();
+          }
         }
         changed = true;
       } else if (state[cursorRow][cursorCol] == CellState::REVEALED && grid[cursorRow][cursorCol] > 0) {
@@ -232,11 +245,17 @@ void MinesweeperActivity::loop() {
             for (int dc = -1; dc <= 1; dc++) {
               int r = cursorRow + dr, c = cursorCol + dc;
               if (r >= 0 && r < ROWS && c >= 0 && c < COLS && state[r][c] == CellState::HIDDEN) {
-                if (grid[r][c] == 9) { revealAll(); gameOver = true; }
-                else reveal(r, c);
+                if (grid[r][c] == 9) {
+                  revealAll();
+                  gameOver = true;
+                } else
+                  reveal(r, c);
               }
             }
-          if (!gameOver && checkWin()) { won = true; revealAll(); }
+          if (!gameOver && checkWin()) {
+            won = true;
+            revealAll();
+          }
           changed = true;
         }
       } else if (state[cursorRow][cursorCol] == CellState::FLAGGED) {
@@ -254,7 +273,6 @@ void MinesweeperActivity::loop() {
 void MinesweeperActivity::render(RenderLock&&) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
-  (void)renderer.getScreenHeight();
 
   renderer.clearScreen();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_MINESWEEPER));

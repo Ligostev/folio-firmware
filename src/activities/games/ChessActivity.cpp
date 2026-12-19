@@ -90,13 +90,20 @@ bool ChessActivity::hasLegalMoves(bool forWhite) const {
 // Returns material value for a piece (positive regardless of color)
 int ChessActivity::pieceValue(int8_t piece) const {
   switch (abs(piece)) {
-    case PAWN:   return 1;
-    case KNIGHT: return 3;
-    case BISHOP: return 3;
-    case ROOK:   return 5;
-    case QUEEN:  return 9;
-    case KING:   return 100;
-    default:     return 0;
+    case PAWN:
+      return 1;
+    case KNIGHT:
+      return 3;
+    case BISHOP:
+      return 3;
+    case ROOK:
+      return 5;
+    case QUEEN:
+      return 9;
+    case KING:
+      return 100;
+    default:
+      return 0;
   }
 }
 
@@ -111,7 +118,7 @@ int ChessActivity::scoreMove(int fr, int fc, int tr, int tc) const {
   // (simplified: reward moving to squares near white king)
   for (int r = 0; r < BOARD; r++)
     for (int c = 0; c < BOARD; c++)
-      if (board[r][c] == KING && abs(tr - r) <= 1 && abs(tc - c) <= 1) score += 20;
+      if (board[r][c] == (playerWhite ? KING : -KING) && abs(tr - r) <= 1 && abs(tc - c) <= 1) score += 20;
   return score;
 }
 
@@ -120,26 +127,24 @@ int ChessActivity::evaluateBoard() const {
   int score = 0;
   for (int r = 0; r < BOARD; r++)
     for (int c = 0; c < BOARD; c++)
-      if (board[r][c] != EMPTY)
-        score += isBlack(board[r][c]) ? pieceValue(board[r][c]) : -pieceValue(board[r][c]);
-  return score;
+      if (board[r][c] != EMPTY) score += isBlack(board[r][c]) ? pieceValue(board[r][c]) : -pieceValue(board[r][c]);
+  return playerWhite ? score : -score;  // from the AI's side
 }
 
 void ChessActivity::doAiMove() {
-  struct Move { int8_t fr, fc, tr, tc; int score; };
-  static constexpr int MAX_MOVES = 220;
-  Move moves[MAX_MOVES];
+  AiMove* moves = aiMoves;  // member buffer: too big for the loop task's stack
   int count = 0;
 
   // Collect all legal moves for black
   for (int r = 0; r < BOARD && count < MAX_MOVES; r++)
     for (int c = 0; c < BOARD && count < MAX_MOVES; c++) {
-      if (board[r][c] >= 0) continue;  // not black
+      if (board[r][c] == EMPTY || isPlayerPiece(board[r][c])) continue;  // AI's pieces only
       for (int tr = 0; tr < BOARD && count < MAX_MOVES; tr++)
         for (int tc = 0; tc < BOARD && count < MAX_MOVES; tc++) {
           if (isValidMove(r, c, tr, tc)) {
             int s = 0;
-            if (difficulty == Difficulty::MEDIUM) s = scoreMove(r, c, tr, tc);
+            if (difficulty == Difficulty::MEDIUM)
+              s = scoreMove(r, c, tr, tc);
             else if (difficulty == Difficulty::HARD) {
               // 1-ply minimax: apply move, evaluate, undo
               int8_t saved = board[tr][tc];
@@ -154,17 +159,25 @@ void ChessActivity::doAiMove() {
         }
     }
 
-  if (count == 0) { gameOver = true; whiteWins = true; return; }
+  if (count == 0) {
+    gameOver = true;
+    whiteWins = playerWhite;
+    return;
+  }
 
   randomSeed(millis());
-  Move* chosen = nullptr;
+  AiMove* chosen = nullptr;
   if (difficulty == Difficulty::EASY) {
     chosen = &moves[random(0, count)];
   } else if (difficulty == Difficulty::MEDIUM) {
     // Pick randomly among top 3 scored moves
     for (int i = 0; i < count - 1; i++)
       for (int j = i + 1; j < count; j++)
-        if (moves[j].score > moves[i].score) { Move tmp = moves[i]; moves[i] = moves[j]; moves[j] = tmp; }
+        if (moves[j].score > moves[i].score) {
+          AiMove tmp = moves[i];
+          moves[i] = moves[j];
+          moves[j] = tmp;
+        }
     int topN = count < 3 ? count : 3;
     chosen = &moves[random(0, topN)];
   } else {
@@ -175,10 +188,14 @@ void ChessActivity::doAiMove() {
   }
 
   auto& m = *chosen;
-  if (abs(board[m.tr][m.tc]) == KING) { gameOver = true; whiteWins = false; }
+  if (abs(board[m.tr][m.tc]) == KING) {
+    gameOver = true;
+    whiteWins = !playerWhite;
+  }
   board[m.tr][m.tc] = board[m.fr][m.fc];
   board[m.fr][m.fc] = EMPTY;
   if (board[m.tr][m.tc] == -PAWN && m.tr == 7) board[m.tr][m.tc] = -QUEEN;
+  if (board[m.tr][m.tc] == PAWN && m.tr == 0) board[m.tr][m.tc] = QUEEN;
 }
 
 void ChessActivity::checkGameEnd() {
@@ -189,15 +206,24 @@ void ChessActivity::checkGameEnd() {
       if (board[r][c] == KING) whiteKing = true;
       if (board[r][c] == -KING) blackKing = true;
     }
-  if (!whiteKing) { gameOver = true; whiteWins = false; }
-  if (!blackKing) { gameOver = true; whiteWins = true; }
+  if (!whiteKing) {
+    gameOver = true;
+    whiteWins = false;
+  }
+  if (!blackKing) {
+    gameOver = true;
+    whiteWins = true;
+  }
 }
 
-const char* ChessActivity::difficultyLabel() const {
-  switch (difficulty) {
-    case Difficulty::EASY:   return tr(STR_CARO_EASY);
-    case Difficulty::MEDIUM: return tr(STR_CARO_MEDIUM);
-    case Difficulty::HARD:   return tr(STR_CARO_HARD);
+const char* ChessActivity::difficultyLabel(Difficulty d) const {
+  switch (d) {
+    case Difficulty::EASY:
+      return tr(STR_CARO_EASY);
+    case Difficulty::MEDIUM:
+      return tr(STR_CARO_MEDIUM);
+    case Difficulty::HARD:
+      return tr(STR_CARO_HARD);
   }
   return "";
 }
@@ -217,18 +243,36 @@ void ChessActivity::initBoard() {
   board[7][3] = QUEEN;
   board[7][4] = KING;
   for (int c = 0; c < BOARD; c++) board[6][c] = PAWN;
-  cursorRow = 6; cursorCol = 4;
+  cursorRow = playerWhite ? 6 : 1;
+  cursorCol = 4;
   selRow = selCol = -1;
-  whiteTurn = true; gameOver = false; whiteWins = false;
+  whiteTurn = true;
+  gameOver = false;
+  whiteWins = false;
+}
+
+void ChessActivity::startGame() {
+  difficulty = pendingDifficulty;
+  playerWhite = pendingWhite;
+  showingDifficultySelect = false;
+  choosingSide = false;
+  selectFromGame = false;
+  exitArmed = false;
+  initBoard();
+  aiPending = !playerWhite;  // White moves first: the AI opens after the board is shown
+  aiStartMs = millis();
+  requestUpdate();
 }
 
 void ChessActivity::onEnter() {
   Activity::onEnter();
-  // Save and force portrait so the 8×48=384px board fits vertically on the 540×960 screen.
+  // Portrait only: the 8x56 = 448 px board plus status and bar do not fit a landscape screen.
   savedOrientation = renderer.getOrientation();
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-  renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
   showingDifficultySelect = true;
+  pendingDifficulty = difficulty;
+  pendingWhite = playerWhite;
+  choosingSide = false;
   requestUpdate();
 }
 
@@ -236,7 +280,6 @@ void ChessActivity::onExit() {
   Activity::onExit();
   // Restore orientation so the next activity (reader) starts clean
   renderer.setOrientation(savedOrientation);
-  renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
 }
 
 void ChessActivity::layout(int& boardX, int& boardY) const {
@@ -245,11 +288,24 @@ void ChessActivity::layout(int& boardX, int& boardY) const {
   const int boardSize = CELL * BOARD;
   boardX = (renderer.getScreenWidth() - boardSize) / 2;
   const int contentTop = metrics.topPadding + metrics.headerHeight + 4;
+  if (mappedInput.hasTouch()) {
+    boardY = contentTop + 28;  // high like Sudoku/2048: status and the bar sit below
+    return;
+  }
   const int contentBot = renderer.getScreenHeight() - metrics.buttonHintsHeight - 4;
   boardY = contentTop + (contentBot - contentTop - boardSize - 24) / 2;
 }
 
 void ChessActivity::loop() {
+  if (aiPending && !showingDifficultySelect && !gameOver && millis() - aiStartMs >= AI_DELAY_MS) {
+    aiPending = false;
+    doAiMove();
+    checkGameEnd();
+    whiteTurn = playerWhite;
+    requestUpdate();
+    return;
+  }
+
   // Touch: tap a difficulty; in game tap a piece, then tap where it goes.
   bool touchConfirm = false;
   if (mappedInput.hasTouch() && !mappedInput.wasReleased(MappedInputManager::Button::Back)) {
@@ -260,14 +316,19 @@ void ChessActivity::loop() {
         requestUpdate();
       }
       if (showingDifficultySelect) {
-        const int i = gametouch::hitChoices(renderer, tx, ty, DIFFICULTY_COUNT);
-        if (i >= 0) {
-          difficulty = (Difficulty)i;
-          showingDifficultySelect = false;
-          selectFromGame = false;
-          exitArmed = false;
-          initBoard();
-          requestUpdate();
+        if (choosingSide) {
+          const int i = gametouch::hitChoices(renderer, tx, ty, 2);
+          if (i >= 0) {
+            pendingWhite = (i == 0);
+            startGame();
+          }
+        } else {
+          const int i = gametouch::hitChoices(renderer, tx, ty, DIFFICULTY_COUNT);
+          if (i >= 0) {
+            pendingDifficulty = (Difficulty)i;
+            choosingSide = true;
+            requestUpdate();
+          }
         }
         return;
       }
@@ -275,12 +336,13 @@ void ChessActivity::loop() {
         // Result stays until a button is tapped: [play again] [change level].
         const int b = gametouch::hitBar(renderer, tx, ty, 2);
         if (b == 0) {
-          exitArmed = false;
-          initBoard();
-          requestUpdate();
+          startGame();
         } else if (b == 1) {
           exitArmed = false;
           showingDifficultySelect = true;
+          pendingDifficulty = difficulty;
+          pendingWhite = playerWhite;
+          choosingSide = false;
           selectFromGame = true;
           requestUpdate();
         }
@@ -289,6 +351,9 @@ void ChessActivity::loop() {
       if (gametouch::hitBar(renderer, tx, ty, 1) == 0) {
         selRow = selCol = -1;
         showingDifficultySelect = true;
+        pendingDifficulty = difficulty;
+        pendingWhite = playerWhite;
+        choosingSide = false;
         selectFromGame = true;
         requestUpdate();
         return;
@@ -296,9 +361,9 @@ void ChessActivity::loop() {
       int bx = 0, by = 0;
       layout(bx, by);
       int r = 0, c = 0;
-      if (whiteTurn && gametouch::hitGrid(tx, ty, bx, by, CELL, BOARD, BOARD, r, c)) {
-        cursorRow = r;
-        cursorCol = c;
+      if (playerTurn() && gametouch::hitGrid(tx, ty, bx, by, CELL, BOARD, BOARD, r, c)) {
+        cursorRow = view(r);
+        cursorCol = view(c);
         touchConfirm = true;
       }
     }
@@ -306,10 +371,14 @@ void ChessActivity::loop() {
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (showingDifficultySelect) {
-      if (selectFromGame) {
+      if (choosingSide) {
+        choosingSide = false;
+        requestUpdate();
+      } else if (selectFromGame) {
         // Opened from a game: go back to that board instead of leaving.
         showingDifficultySelect = false;
         selectFromGame = false;
+        aiStartMs = millis();  // a pending AI reply still waits its delay
         requestUpdate();
       } else {
         finish();
@@ -329,18 +398,27 @@ void ChessActivity::loop() {
   }
 
   // Difficulty selection screen
+  if (showingDifficultySelect && choosingSide) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Left) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+      pendingWhite = !pendingWhite;
+      requestUpdate();
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) startGame();
+    return;
+  }
+
   if (showingDifficultySelect) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
-      difficulty = (Difficulty)(((int)difficulty - 1 + DIFFICULTY_COUNT) % DIFFICULTY_COUNT);
+      pendingDifficulty = (Difficulty)(((int)pendingDifficulty - 1 + DIFFICULTY_COUNT) % DIFFICULTY_COUNT);
       requestUpdate();
     }
     if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
-      difficulty = (Difficulty)(((int)difficulty + 1) % DIFFICULTY_COUNT);
+      pendingDifficulty = (Difficulty)(((int)pendingDifficulty + 1) % DIFFICULTY_COUNT);
       requestUpdate();
     }
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-      showingDifficultySelect = false;
-      initBoard();
+      choosingSide = true;
       requestUpdate();
     }
     return;
@@ -350,38 +428,42 @@ void ChessActivity::loop() {
   if (gameOver) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
       showingDifficultySelect = true;
+      pendingDifficulty = difficulty;
+      pendingWhite = playerWhite;
+      choosingSide = false;
       requestUpdate();
     }
     return;
   }
 
-  // Only allow input on white's turn (AI plays black)
-  if (!whiteTurn) return;
+  // Input only on the player's turn.
+  if (!playerTurn()) return;
+  const int step = playerWhite ? 1 : -1;  // keys move the cursor on screen, the board may be flipped
 
   bool changed = false;
 
   // D-pad cursor
   if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
-    cursorCol = (cursorCol - 1 + BOARD) % BOARD;
+    cursorCol = (cursorCol - step + BOARD) % BOARD;
     changed = true;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
-    cursorCol = (cursorCol + 1) % BOARD;
+    cursorCol = (cursorCol + step + BOARD) % BOARD;
     changed = true;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
-    cursorRow = (cursorRow - 1 + BOARD) % BOARD;
+    cursorRow = (cursorRow - step + BOARD) % BOARD;
     changed = true;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
-    cursorRow = (cursorRow + 1) % BOARD;
+    cursorRow = (cursorRow + step + BOARD) % BOARD;
     changed = true;
   }
 
   if (touchConfirm || mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     if (selRow < 0) {
       // No piece selected: select own piece
-      if (isWhite(board[cursorRow][cursorCol])) {
+      if (isPlayerPiece(board[cursorRow][cursorCol])) {
         selRow = cursorRow;
         selCol = cursorCol;
         changed = true;
@@ -392,7 +474,7 @@ void ChessActivity::loop() {
         // Deselect
         selRow = selCol = -1;
         changed = true;
-      } else if (isWhite(board[cursorRow][cursorCol])) {
+      } else if (isPlayerPiece(board[cursorRow][cursorCol])) {
         // Select different own piece
         selRow = cursorRow;
         selCol = cursorCol;
@@ -401,23 +483,21 @@ void ChessActivity::loop() {
         // Execute move
         if (abs(board[cursorRow][cursorCol]) == KING) {
           gameOver = true;
-          whiteWins = true;
+          whiteWins = playerWhite;
         }
         board[cursorRow][cursorCol] = board[selRow][selCol];
         board[selRow][selCol] = EMPTY;
-        // Auto-promote white pawn to queen
-        if (board[cursorRow][cursorCol] == PAWN && cursorRow == 0)
-          board[cursorRow][cursorCol] = QUEEN;
+        // Auto-promote pawns to queens
+        if (board[cursorRow][cursorCol] == PAWN && cursorRow == 0) board[cursorRow][cursorCol] = QUEEN;
+        if (board[cursorRow][cursorCol] == -PAWN && cursorRow == 7) board[cursorRow][cursorCol] = -QUEEN;
         selRow = selCol = -1;
-        whiteTurn = false;
+        whiteTurn = !playerWhite;
         changed = true;
 
-        // Render white's move, then AI plays
+        // Show the player's move first; loop() lets the AI reply a moment later.
         if (!gameOver) {
-          requestUpdate();
-          doAiMove();
-          checkGameEnd();
-          whiteTurn = true;
+          aiPending = true;
+          aiStartMs = millis();
         }
       }
     }
@@ -435,23 +515,53 @@ void ChessActivity::renderDifficultySelect() {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_CHESS));
 
   const int centerY = (metrics.topPadding + metrics.headerHeight + pageHeight - metrics.buttonHintsHeight) / 2;
+  const int n = choosingSide ? 2 : DIFFICULTY_COUNT;
   renderer.drawCenteredText(UI_12_FONT_ID,
-                            mappedInput.hasTouch() ? gametouch::choicesTop(renderer, DIFFICULTY_COUNT) - 60 : centerY - 40,
-                            tr(STR_SELECT_DIFFICULTY));
+                            mappedInput.hasTouch() ? gametouch::choicesTop(renderer, n) - 60 : centerY - 40,
+                            choosingSide ? tr(STR_CHESS_PLAY_AS) : tr(STR_SELECT_DIFFICULTY));
   if (mappedInput.hasTouch()) {
-    const char* opts[] = {tr(STR_CARO_EASY), tr(STR_CARO_MEDIUM), tr(STR_CARO_HARD)};
-    gametouch::drawChoices(renderer, opts, DIFFICULTY_COUNT, (int)difficulty);
+    if (choosingSide) {
+      const char* opts[] = {tr(STR_CHESS_WHITE), tr(STR_CHESS_BLACK)};
+      gametouch::drawChoices(renderer, opts, 2, pendingWhite ? 0 : 1);
+    } else {
+      const char* opts[] = {tr(STR_CARO_EASY), tr(STR_CARO_MEDIUM), tr(STR_CARO_HARD)};
+      gametouch::drawChoices(renderer, opts, DIFFICULTY_COUNT, (int)pendingDifficulty);
+    }
     renderer.displayBuffer();
     return;
   }
 
   char label[32];
-  snprintf(label, sizeof(label), "< %s >", difficultyLabel());
+  snprintf(
+      label, sizeof(label), "< %s >",
+      choosingSide ? (pendingWhite ? tr(STR_CHESS_WHITE) : tr(STR_CHESS_BLACK)) : difficultyLabel(pendingDifficulty));
   renderer.drawCenteredText(UI_10_FONT_ID, centerY, label, true, EpdFontFamily::BOLD);
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer();
+}
+
+namespace {
+constexpr int SPRITE_ROW_BYTES = (CHESS_SPRITE_SIZE + 7) / 8;
+inline bool spriteBit(const uint8_t* layer, int row, int col) {
+  return (layer[row * SPRITE_ROW_BYTES + (col >> 3)] >> (7 - (col & 7))) & 1;
+}
+}  // namespace
+
+// Per-pixel plot (orientation-aware via drawPixel). The halo is only needed on the
+// solid black selected square, where it separates the piece from the fill.
+void ChessActivity::drawPiece(const ChessSprite& sprite, int x, int y, bool onSolid) const {
+  static_assert(CHESS_SPRITE_SIZE == CELL, "chess sprites must match the board cell");
+  for (int row = 0; row < CELL; row++) {
+    for (int col = 0; col < CELL; col++) {
+      if (spriteBit(sprite.ink, row, col)) {
+        renderer.drawPixel(x + col, y + row, true);
+      } else if (spriteBit(sprite.paper, row, col) || (onSolid && spriteBit(sprite.halo, row, col))) {
+        renderer.drawPixel(x + col, y + row, false);
+      }
+    }
+  }
 }
 
 void ChessActivity::render(RenderLock&&) {
@@ -475,8 +585,8 @@ void ChessActivity::render(RenderLock&&) {
   // Draw board squares and pieces
   for (int r = 0; r < BOARD; r++) {
     for (int c = 0; c < BOARD; c++) {
-      int cx = boardX + c * CELL;
-      int cy = boardY + r * CELL;
+      int cx = boardX + view(c) * CELL;
+      int cy = boardY + view(r) * CELL;
       bool darkSquare = (r + c) % 2 == 1;
       bool isCursor = (r == cursorRow && c == cursorCol);
       bool isSelected = (r == selRow && c == selCol);
@@ -511,16 +621,8 @@ void ChessActivity::render(RenderLock&&) {
       // Draw piece sprite
       int8_t piece = board[r][c];
       if (piece != EMPTY) {
-        const uint8_t* sprite = getChessPieceSprite(piece);
-        if (sprite) {
-          if (isSelected) {
-            // Opaque draw on solid-filled selected square (piece visible on black bg)
-            renderer.drawImage(sprite, cx, cy, CELL, CELL);
-          } else {
-            // Transparent draw preserves board background (dithered dark squares)
-            renderer.drawImageTransparent(sprite, cx, cy, CELL, CELL);
-          }
-        }
+        const ChessSprite* sprite = getChessPieceSprite(piece);
+        if (sprite) drawPiece(*sprite, cx, cy, isSelected);
       }
     }
   }
@@ -531,14 +633,14 @@ void ChessActivity::render(RenderLock&&) {
   // Status line below board
   int statusY = boardY + boardSize + 4;
   if (gameOver) {
-    const char* msg = whiteWins ? tr(STR_CHESS_WHITE_WINS) : tr(STR_CHESS_BLACK_WINS);
+    const char* msg = whiteWins == playerWhite ? tr(STR_CHESS_YOU_WIN) : tr(STR_CHESS_YOU_LOSE);
     renderer.drawCenteredText(SMALL_FONT_ID, statusY, msg, true, EpdFontFamily::BOLD);
     if (exitArmed) {
       renderer.drawCenteredText(SMALL_FONT_ID, statusY + renderer.getLineHeight(SMALL_FONT_ID) + 6,
                                 tr(STR_BACK_AGAIN_TO_EXIT));
     }
   } else {
-    const char* turn = whiteTurn ? tr(STR_CHESS_WHITE_TURN) : tr(STR_CHESS_BLACK_TURN);
+    const char* turn = playerTurn() ? tr(STR_CHESS_YOUR_TURN) : tr(STR_CHESS_AI_THINKING);
     renderer.drawCenteredText(SMALL_FONT_ID, statusY, exitArmed ? tr(STR_BACK_AGAIN_TO_EXIT) : turn);
   }
 

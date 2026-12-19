@@ -8,8 +8,7 @@
 
 // ---- Status icons -------------------------------------------------------
 
-void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& state,
-                                       int x, int y, int w) const {
+void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& state, int x, int y, int w) const {
   // One centered status line in words (the old ASCII symbols like "<3"
   // were unreadable): e.g. "Спит  |  Грязно".
   const char* parts[5];
@@ -40,7 +39,14 @@ void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& sta
   if (state.isSleeping) parts[n++] = tr(STR_PET_ST_SLEEP);
   if (state.isSick) parts[n++] = tr(STR_PET_ST_SICK);
   if (state.wasteCount > 0) parts[n++] = tr(STR_PET_ST_DIRTY);
-  if (state.attentionCall && !state.isSleeping) parts[n++] = tr(STR_PET_ST_CALL);
+  if (state.attentionCall && !state.isSleeping) {
+    parts[n++] = tr(STR_PET_ST_CALL);
+    // A real call shows what it wants; a whim (all fine) is left for the player to judge.
+    if (state.currentNeed == PetNeed::HUNGRY)
+      parts[n++] = tr(STR_PET_ST_HUNGRY);
+    else if (state.currentNeed == PetNeed::BORED)
+      parts[n++] = tr(STR_PET_ST_BORED);
+  }
   if (n == 0 && state.hunger > 70 && state.happiness > 70) parts[n++] = tr(STR_PET_ST_HAPPY);
   if (n == 0) return;
   char line[96];
@@ -55,8 +61,7 @@ void PetStatsPanel::renderStatusIcons(GfxRenderer& renderer, const PetState& sta
 
 // ---- Stat bars ----------------------------------------------------------
 
-void PetStatsPanel::drawStatBar(GfxRenderer& renderer, int x, int y, int barW,
-                                 const char* label, uint8_t value) const {
+void PetStatsPanel::drawStatBar(GfxRenderer& renderer, int x, int y, int barW, const char* label, uint8_t value) const {
   constexpr int BAR_H = 10;
   const int lh = renderer.getLineHeight(SMALL_FONT_ID);
   const int lblW = renderer.getTextWidth(SMALL_FONT_ID, label);
@@ -74,20 +79,18 @@ void PetStatsPanel::drawStatBar(GfxRenderer& renderer, int x, int y, int barW,
   }
 }
 
-void PetStatsPanel::renderStats(GfxRenderer& renderer, const PetState& state,
-                                 int x, int y, int w) const {
+void PetStatsPanel::renderStats(GfxRenderer& renderer, const PetState& state, int x, int y, int w) const {
   const int barSpacing = renderer.getLineHeight(SMALL_FONT_ID) + 10;
 
-  drawStatBar(renderer, x, y,                     w, tr(STR_PET_HUNGER),     state.hunger);
-  drawStatBar(renderer, x, y + barSpacing,         w, tr(STR_PET_STAT_HAPPY), state.happiness);
-  drawStatBar(renderer, x, y + barSpacing * 2,     w, tr(STR_PET_HEALTH),     state.health);
-  drawStatBar(renderer, x, y + barSpacing * 3,     w, tr(STR_PET_WEIGHT),     state.weight);
-  drawStatBar(renderer, x, y + barSpacing * 4,     w, tr(STR_PET_DISCIPLINE), state.discipline);
+  drawStatBar(renderer, x, y, w, tr(STR_PET_HUNGER), state.hunger);
+  drawStatBar(renderer, x, y + barSpacing, w, tr(STR_PET_STAT_HAPPY), state.happiness);
+  drawStatBar(renderer, x, y + barSpacing * 2, w, tr(STR_PET_HEALTH), state.health);
+  drawStatBar(renderer, x, y + barSpacing * 3, w, tr(STR_PET_WEIGHT), state.weight);
+  drawStatBar(renderer, x, y + barSpacing * 4, w, tr(STR_PET_DISCIPLINE), state.discipline);
 
   // Reading progress bar: pages accumulated toward next meal (0-PAGES_PER_MEAL)
-  const uint8_t readPct = static_cast<uint8_t>(
-      state.pageAccumulator * 100u / PetConfig::PAGES_PER_MEAL);
-  drawStatBar(renderer, x, y + barSpacing * 5,     w, tr(STR_PET_STAT_READING), readPct);
+  const uint8_t readPct = static_cast<uint8_t>(state.pageAccumulator * 100u / PetConfig::PAGES_PER_MEAL);
+  drawStatBar(renderer, x, y + barSpacing * 5, w, tr(STR_PET_STAT_READING), readPct);
 
   // Care mistakes counter below bars
   char mistakesBuf[24];

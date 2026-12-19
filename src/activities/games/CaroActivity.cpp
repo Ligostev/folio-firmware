@@ -1,7 +1,5 @@
 #include "CaroActivity.h"
 
-#include "GameTouch.h"
-
 #include <Arduino.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
@@ -9,8 +7,14 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "GameTouch.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+
+namespace {
+// Line directions checked for five in a row: horizontal, vertical, both diagonals.
+constexpr int dirs[][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
+}  // namespace
 
 // Count consecutive stones of `player` starting from (row,col) in direction (dr,dc)
 int CaroActivity::countDirection(int row, int col, int dr, int dc, uint8_t player) const {
@@ -26,11 +30,17 @@ int CaroActivity::countDirection(int row, int col, int dr, int dc, uint8_t playe
 
 // Check if placing at (row,col) creates 5-in-a-row for player
 bool CaroActivity::checkWin(int row, int col, uint8_t player) const {
-  static constexpr int dirs[][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
   for (const auto& d : dirs) {
-    int total = 1 + countDirection(row, col, d[0], d[1], player) +
-                countDirection(row, col, -d[0], -d[1], player);
-    if (total >= 5) return true;
+    const int back = countDirection(row, col, -d[0], -d[1], player);
+    const int total = 1 + countDirection(row, col, d[0], d[1], player) + back;
+    if (total >= 5) {
+      winRow = static_cast<int8_t>(row - back * d[0]);
+      winCol = static_cast<int8_t>(col - back * d[1]);
+      winDr = static_cast<int8_t>(d[0]);
+      winDc = static_cast<int8_t>(d[1]);
+      winLen = static_cast<int8_t>(total);
+      return true;
+    }
   }
   return false;
 }
@@ -38,15 +48,17 @@ bool CaroActivity::checkWin(int row, int col, uint8_t player) const {
 // Score a position for AI move evaluation
 // Higher score = more desirable move for `player`
 int CaroActivity::scorePosition(int row, int col, uint8_t player) const {
-  static constexpr int dirs[][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
   int totalScore = 0;
   for (const auto& d : dirs) {
-    int count = 1 + countDirection(row, col, d[0], d[1], player) +
-                countDirection(row, col, -d[0], -d[1], player);
-    if (count >= 5) totalScore += 100000;
-    else if (count == 4) totalScore += 10000;
-    else if (count == 3) totalScore += 1000;
-    else if (count == 2) totalScore += 100;
+    int count = 1 + countDirection(row, col, d[0], d[1], player) + countDirection(row, col, -d[0], -d[1], player);
+    if (count >= 5)
+      totalScore += 100000;
+    else if (count == 4)
+      totalScore += 10000;
+    else if (count == 3)
+      totalScore += 1000;
+    else if (count == 2)
+      totalScore += 100;
   }
   // Bonus for center proximity
   int centerDist = abs(row - SIZE / 2) + abs(col - SIZE / 2);
@@ -55,7 +67,6 @@ int CaroActivity::scorePosition(int row, int col, uint8_t player) const {
 }
 
 void CaroActivity::doAiMove() {
-
   if (difficulty == Difficulty::EASY) {
     // Random empty cell, biased toward center area
     int bestR = -1, bestC = -1, bestDist = SIZE * 2;
@@ -66,7 +77,9 @@ void CaroActivity::doAiMove() {
       if (grid[r][c] == 0) {
         int dist = abs(r - SIZE / 2) + abs(c - SIZE / 2);
         if (bestR < 0 || dist < bestDist) {
-          bestR = r; bestC = c; bestDist = dist;
+          bestR = r;
+          bestC = c;
+          bestDist = dist;
         }
         if (attempts > 20) break;
       }
@@ -76,13 +89,25 @@ void CaroActivity::doAiMove() {
     if (bestR < 0) {
       for (int r = 0; r < SIZE && bestR < 0; r++)
         for (int c = 0; c < SIZE && bestR < 0; c++)
-          if (grid[r][c] == 0) { bestR = r; bestC = c; }
+          if (grid[r][c] == 0) {
+            bestR = r;
+            bestC = c;
+          }
     }
-    if (bestR < 0) { gameOver = true; winner = 0; return; }
+    if (bestR < 0) {
+      gameOver = true;
+      winner = 0;
+      return;
+    }
     grid[bestR][bestC] = 2;
     moveCount++;
-    if (checkWin(bestR, bestC, 2)) { gameOver = true; winner = 2; }
-    else if (moveCount >= SIZE * SIZE) { gameOver = true; winner = 0; }
+    if (checkWin(bestR, bestC, 2)) {
+      gameOver = true;
+      winner = 2;
+    } else if (moveCount >= SIZE * SIZE) {
+      gameOver = true;
+      winner = 0;
+    }
     return;
   }
 
@@ -99,8 +124,7 @@ void CaroActivity::doAiMove() {
       for (int dr = -2; dr <= 2 && !hasNeighbor; dr++)
         for (int dc = -2; dc <= 2 && !hasNeighbor; dc++) {
           int nr = r + dr, nc = c + dc;
-          if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && grid[nr][nc] != 0)
-            hasNeighbor = true;
+          if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && grid[nr][nc] != 0) hasNeighbor = true;
         }
       if (!hasNeighbor && moveCount > 0) continue;
 
@@ -132,16 +156,24 @@ void CaroActivity::doAiMove() {
   if (bestR >= 0) {
     grid[bestR][bestC] = 2;
     moveCount++;
-    if (checkWin(bestR, bestC, 2)) { gameOver = true; winner = 2; }
-    else if (moveCount >= SIZE * SIZE) { gameOver = true; winner = 0; }
+    if (checkWin(bestR, bestC, 2)) {
+      gameOver = true;
+      winner = 2;
+    } else if (moveCount >= SIZE * SIZE) {
+      gameOver = true;
+      winner = 0;
+    }
   }
 }
 
 const char* CaroActivity::difficultyLabel() const {
   switch (difficulty) {
-    case Difficulty::EASY:   return tr(STR_CARO_EASY);
-    case Difficulty::MEDIUM: return tr(STR_CARO_MEDIUM);
-    case Difficulty::HARD:   return tr(STR_CARO_HARD);
+    case Difficulty::EASY:
+      return tr(STR_CARO_EASY);
+    case Difficulty::MEDIUM:
+      return tr(STR_CARO_MEDIUM);
+    case Difficulty::HARD:
+      return tr(STR_CARO_HARD);
   }
   return "";
 }
@@ -152,6 +184,7 @@ void CaroActivity::initBoard() {
   cursorCol = SIZE / 2;
   gameOver = false;
   winner = 0;
+  winLen = 0;
   moveCount = 0;
   randomSeed(millis());
 }
@@ -208,6 +241,7 @@ bool CaroActivity::handleTouch() {
       exitArmed = false;
       showingDifficultySelect = true;
       selectFromGame = true;
+      gameDifficulty = difficulty;
       requestUpdate();
     }
     return true;
@@ -215,6 +249,7 @@ bool CaroActivity::handleTouch() {
   if (gametouch::hitBar(renderer, tx, ty, 1) == 0) {
     showingDifficultySelect = true;
     selectFromGame = true;
+    gameDifficulty = difficulty;
     requestUpdate();
     return true;
   }
@@ -235,9 +270,10 @@ void CaroActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (showingDifficultySelect) {
       if (selectFromGame) {
-        // Opened from a game: go back to that board instead of leaving.
+        // Opened from a game: go back to that board, at its own level.
         showingDifficultySelect = false;
         selectFromGame = false;
+        difficulty = gameDifficulty;
         requestUpdate();
       } else {
         finish();
@@ -342,9 +378,9 @@ void CaroActivity::renderDifficultySelect() {
 
   // Draw "Select Difficulty" title
   const int centerY = (metrics.topPadding + metrics.headerHeight + pageHeight - metrics.buttonHintsHeight) / 2;
-  renderer.drawCenteredText(UI_12_FONT_ID,
-                            mappedInput.hasTouch() ? gametouch::choicesTop(renderer, DIFFICULTY_COUNT) - 60 : centerY - 40,
-                            tr(STR_SELECT_DIFFICULTY));
+  renderer.drawCenteredText(
+      UI_12_FONT_ID, mappedInput.hasTouch() ? gametouch::choicesTop(renderer, DIFFICULTY_COUNT) - 60 : centerY - 40,
+      tr(STR_SELECT_DIFFICULTY));
 
   if (mappedInput.hasTouch()) {
     const char* opts[] = {tr(STR_CARO_EASY), tr(STR_CARO_MEDIUM), tr(STR_CARO_HARD)};
@@ -393,7 +429,8 @@ void CaroActivity::render(RenderLock&&) {
     for (int c = 0; c < SIZE; c++) {
       int cx = gridX + c * CELL;
       int cy = gridY + r * CELL;
-      bool isCursor = (r == cursorRow && c == cursorCol);
+      // No cursor once the game is over: it would hide the last stone of the winning line.
+      bool isCursor = !gameOver && (r == cursorRow && c == cursorCol);
 
       // Cursor: use rounded border on empty cell, black fill on occupied cells
       if (isCursor && grid[r][c] == 0) {
@@ -419,6 +456,22 @@ void CaroActivity::render(RenderLock&&) {
         renderer.drawText(SMALL_FONT_ID, cx + (CELL - tw) / 2, cy + (CELL - th) / 2, ch, !isCursor,
                           EpdFontFamily::BOLD);
       }
+    }
+  }
+
+  // Winning five: a frame around each stone and a bold line through them.
+  if (gameOver && winner != 0 && winLen >= 5) {
+    for (int i = 0; i < winLen; i++) {
+      const int cx = gridX + (winCol + i * winDc) * CELL;
+      const int cy = gridY + (winRow + i * winDr) * CELL;
+      renderer.drawRoundedRect(cx + 1, cy + 1, CELL - 2, CELL - 2, 2, 4, true);
+    }
+    const int x0 = gridX + winCol * CELL + CELL / 2, y0 = gridY + winRow * CELL + CELL / 2;
+    const int x1 = x0 + (winLen - 1) * winDc * CELL, y1 = y0 + (winLen - 1) * winDr * CELL;
+    for (int o = -1; o <= 1; o++) {
+      // Thicken across the line: shift vertically for flat/diagonal lines, sideways for vertical ones.
+      if (winDr == 0 || winDc != 0) renderer.drawLine(x0, y0 + o, x1, y1 + o, true);
+      if (winDc == 0) renderer.drawLine(x0 + o, y0, x1 + o, y1, true);
     }
   }
 

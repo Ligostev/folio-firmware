@@ -5,9 +5,9 @@
 // A single daily mission shown in the pet UI
 struct PetMission {
   const char* label;
-  uint8_t     progress;
-  uint8_t     goal;
-  bool        done;
+  uint8_t progress;
+  uint8_t goal;
+  bool done;
 };
 
 // Manages virtual pet game logic, stat decay, evolution, and persistence.
@@ -41,15 +41,20 @@ class PetManager {
   bool changeType(uint8_t type);
 
   // --- User actions (PetActions.cpp) ---
-  bool feedMeal();       // fill hunger + add weight + waste tracking
-  bool feedSnack();      // add happiness + add weight (no hunger)
-  bool giveMedicine();   // cure sickness
-  bool exercise();       // reduce weight + add happiness (1h cooldown)
-  bool cleanBathroom();  // clear all waste piles
-  bool disciplinePet();  // scold during attention call
-  bool ignoreCry();      // ignore attention call (good if fake, bad if real)
-  bool toggleLights();   // toggle sleep lights-off flag
-  void setNoAging(bool on) { state.noAging = on; save(); }
+  bool feedMeal();                   // fill hunger + add weight + waste tracking
+  bool feedSnack();                  // add happiness + add weight (no hunger)
+  bool giveMedicine();               // cure sickness
+  bool exercise();                   // reduce weight + add happiness (1h cooldown)
+  bool cleanBathroom();              // clear all waste piles
+  bool disciplinePet();              // scold during attention call
+  bool ignoreCry();                  // ignore an attention call (good if a whim, bad if real)
+  unsigned exerciseWaitMin() const;  // minutes until play counts again (0 = now)
+  void cupsResult(bool won);         // extra joy for a correct guess in the cups game
+  bool toggleLights();               // toggle sleep lights-off flag
+  void setNoAging(bool on) {
+    state.noAging = on;
+    save();
+  }
 
   // State queries
   const PetState& getState() const { return state; }
@@ -58,31 +63,33 @@ class PetManager {
   bool exists() const { return state.exists(); }
   uint32_t getDaysAlive() const;
   const char* getLastFeedback() const { return lastFeedback; }
+  void setFeedback(const char* text) { lastFeedback = text; }
 
   // Daily missions — returns 3 missions for today
   void getMissions(PetMission out[3]) const;
+
+  // True when the clock is real (not a reset RTC default).
+  bool isTimeValid() const;
 
  private:
   PetManager() = default;
 
   PetState state;
-  unsigned long lastPetTimeMs = 0;      // millis() of last petting (cooldown)
-  unsigned long lastExerciseMs = 0;     // millis() of last exercise (cooldown)
+  unsigned long lastPetTimeMs = 0;   // millis() of last petting (cooldown)
+  unsigned long lastExerciseMs = 0;  // millis() of last exercise (cooldown)
   bool loaded = false;
-  const char* lastFeedback = nullptr;   // feedback string for UI display
-  char feedbackBuf[64] = {};            // formatted feedback (with the pet's name)
+  const char* lastFeedback = nullptr;  // feedback string for UI display
+  char feedbackBuf[64] = {};           // formatted feedback (with the pet's name)
   void weeklyReeducation(uint8_t elapsedDays);
 
   // Internal helpers
   void updateStreak();
-  bool isTimeValid() const;
   uint32_t getCurrentTime() const;
   uint16_t getDayOfYear() const;
+  uint16_t getDayNumber() const;
 
   static uint8_t clampSub(uint8_t val, uint8_t amount);
   static uint8_t clampAdd(uint8_t val, uint8_t amount);
-
-  friend class PetPersistence;  // allow PetPersistence.cpp to access privates via method calls
 };
 
 #define PET_MANAGER PetManager::getInstance()

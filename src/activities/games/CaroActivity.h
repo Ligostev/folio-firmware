@@ -16,6 +16,8 @@ class CaroActivity final : public Activity {
   int cursorCol = 0;
   bool gameOver = false;
   uint8_t winner = 0;  // 0=draw, 1=X won, 2=O won
+  // Winning line, filled in by checkWin(): first cell, step and length (0 = none).
+  mutable int8_t winRow = 0, winCol = 0, winDr = 0, winDc = 0, winLen = 0;
   int moveCount = 0;
 
   enum class Difficulty : uint8_t { EASY = 0, MEDIUM, HARD };
@@ -23,8 +25,9 @@ class CaroActivity final : public Activity {
   static constexpr int DIFFICULTY_COUNT = 3;
 
   bool showingDifficultySelect = true;
-  bool selectFromGame = false;  // select opened from a game: Back returns to the board
-  bool exitArmed = false;       // finished game: first Back arms, second Back exits  // pre-game difficulty selection screen
+  Difficulty gameDifficulty = Difficulty::EASY;  // level of the board behind the picker
+  bool selectFromGame = false;                   // select opened from a game: Back returns to the board
+  bool exitArmed = false;                        // on the board: the first Back arms, a second one exits
 
   bool checkWin(int row, int col, uint8_t player) const;
   int countDirection(int row, int col, int dr, int dc, uint8_t player) const;

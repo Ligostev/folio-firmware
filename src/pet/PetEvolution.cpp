@@ -14,15 +14,12 @@ static uint8_t determineVariant(const PetState& state) {
   uint16_t scholarThreshold = minPages + (minPages / 2);  // 1.5x
 
   // Scholar: active reader with streaks and at least one book finished
-  if (state.currentStreak >= 7 &&
-      state.booksFinished >= 1 &&
-      state.totalPagesRead >= scholarThreshold) {
+  if (state.currentStreak >= 7 && state.booksFinished >= 1 && state.totalPagesRead >= scholarThreshold) {
     return 0;  // Scholar
   }
 
   // Wild: barely reading, no streak maintenance
-  if (state.currentStreak < 3 &&
-      state.totalPagesRead <= minPages + 50) {
+  if (state.currentStreak < 3 && state.totalPagesRead <= minPages + 50) {
     return 2;  // Wild
   }
 
@@ -38,9 +35,7 @@ void checkEvolution(PetState& state) {
   if (stageIdx >= static_cast<uint8_t>(PetStage::ELDER)) return;
 
   const auto& req = PetConfig::EVOLUTION[stageIdx];
-  if (state.daysAtStage < req.minDays ||
-      state.totalPagesRead < req.minPages ||
-      state.hunger < req.minAvgHunger) return;
+  if (state.daysAtStage < req.minDays || state.totalPagesRead < req.minPages || state.hunger < req.minAvgHunger) return;
 
   // Additional reading gate for Companion → Elder
   if (stageIdx == 3) {
@@ -69,22 +64,40 @@ const char* variantStageName(PetStage stage, uint8_t variant) {
       if (variant == 0) return tr(STR_PET_STAGE_SCHOLAR);
       if (variant == 2) return tr(STR_PET_STAGE_WILD_COMPANION);
       return tr(STR_PET_STAGE_COMPANION);
-    case PetStage::EGG:       return tr(STR_PET_STAGE_EGG);
-    case PetStage::HATCHLING: return tr(STR_PET_STAGE_HATCHLING);
-    case PetStage::ELDER:     return tr(STR_PET_STAGE_ELDER);
-    default:                  return "???";
+    case PetStage::EGG:
+      return tr(STR_PET_STAGE_EGG);
+    case PetStage::HATCHLING:
+      return tr(STR_PET_STAGE_HATCHLING);
+    case PetStage::ELDER:
+      return tr(STR_PET_STAGE_ELDER);
+    default:
+      return "???";
   }
 }
 
 const char* typeName(uint8_t type) {
   switch (type) {
-    case 0: return tr(STR_PET_TYPE_DEFAULT);
-    case 1: return tr(STR_PET_TYPE_CAT);
-    case 2: return tr(STR_PET_TYPE_DOG);
-    case 3: return tr(STR_PET_TYPE_DRAGON);
-    case 4: return tr(STR_PET_TYPE_BUNNY);
-    default: return tr(STR_PET_TYPE_DEFAULT);
+    case 0:
+      return tr(STR_PET_TYPE_DEFAULT);
+    case 1:
+      return tr(STR_PET_TYPE_CAT);
+    case 2:
+      return tr(STR_PET_TYPE_DOG);
+    case 3:
+      return tr(STR_PET_TYPE_DRAGON);
+    case 4:
+      return tr(STR_PET_TYPE_BUNNY);
+    default:
+      return tr(STR_PET_TYPE_DEFAULT);
   }
+}
+
+int eggCrackLevel(const PetState& state) {
+  const auto& req = PetConfig::EVOLUTION[0];
+  const uint32_t pDays = req.minDays ? (uint32_t)state.daysAtStage * 100u / req.minDays : 100u;
+  const uint32_t pPages = req.minPages ? (uint32_t)state.totalPagesRead * 100u / req.minPages : 100u;
+  const uint32_t p = pDays < pPages ? pDays : pPages;
+  return p >= 67 ? 2 : (p >= 34 ? 1 : 0);
 }
 
 }  // namespace PetEvolution
