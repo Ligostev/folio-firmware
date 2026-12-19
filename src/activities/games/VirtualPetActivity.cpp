@@ -138,11 +138,9 @@ bool VirtualPetActivity::handleTouch() {
 }
 
 void VirtualPetActivity::loop() {
-  // Layout fields are written by render() on the render task; hold its lock
-  // while input reads them and changes the pet.
-  RenderLock lock(*this);
   // While the screen stays open, keep sleep and calls in step with the clock.
   if (millis() - lastClockCheckMs >= CLOCK_CHECK_MS) {
+    RenderLock lock(*this);  // the render task reads the pet state
     lastClockCheckMs = millis();
     auto& pm = PET_MANAGER;
     const bool wasSleeping = pm.getState().isSleeping, wasCalling = pm.getState().attentionCall;
@@ -155,7 +153,15 @@ void VirtualPetActivity::loop() {
     secondPassPending = false;
     requestUpdate();  // pass 2 of a pet switch: draw the new pet
   }
-  if (handleTouch()) {
+  // Taps are hit-tested against layout fields that render() writes on the
+  // render task: read them under its lock. Buttons stay outside it, so a
+  // press is never held up behind a slow e-ink refresh and seen as a hold.
+  bool touched;
+  {
+    RenderLock lock(*this);
+    touched = handleTouch();
+  }
+  if (touched) {
     updateAnimation();
     return;
   }
@@ -182,12 +188,14 @@ void VirtualPetActivity::loop() {
       requestUpdate();
       return;
     }
-    buttonNavigator.onPrevious([this] {
+    // One step per press, no auto-repeat: a pet switch is a slow two-pass e-ink
+    // redraw, and during it a short press reads as a hold and keeps scrolling.
+    buttonNavigator.onPreviousPress([this] {
       typeSelectIndex = (typeSelectIndex > 0) ? typeSelectIndex - 1 : PetTypeNames::COUNT - 1;
       clearPreviewFirst = true;
       requestUpdate();
     });
-    buttonNavigator.onNext([this] {
+    buttonNavigator.onNextPress([this] {
       typeSelectIndex = (typeSelectIndex + 1) % PetTypeNames::COUNT;
       clearPreviewFirst = true;
       requestUpdate();
@@ -212,11 +220,11 @@ void VirtualPetActivity::loop() {
   }
 
   bool changed = false;
-  buttonNavigator.onPrevious([&] {
+  buttonNavigator.onPreviousPress([&] {
     actionMenu.moveUp();
     changed = true;
   });
-  buttonNavigator.onNext([&] {
+  buttonNavigator.onNextPress([&] {
     actionMenu.moveDown();
     changed = true;
   });
